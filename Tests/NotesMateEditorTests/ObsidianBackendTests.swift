@@ -33,6 +33,23 @@ final class MarkdownExporterTests: XCTestCase {
         """)
     }
 
+    func testImagesInsideCodeBlockCloseTheFence() {
+        let id = UUID()
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(kind: .codeLine, runs: [InlineRun(text: "a")]),
+            Paragraph(kind: .codeLine, runs: [InlineRun(text: "b"), InlineRun(text: "\u{FFFC}", assetID: id), InlineRun(text: "c")]),
+            Paragraph(kind: .codeLine, runs: [InlineRun(text: "d")]),
+        ], assets: [id: ImageAsset(data: Data(), width: 1, height: 1)])
+        XCTAssertEqual(export(doc), "```\na\nb\n```\n\n![](img0.png)\n\n```\nc\nd\n```\n")
+    }
+
+    func testPreservesUnicodeWhitespace() {
+        var bold = InlineStyle(); bold.marks = [.bold]
+        XCTAssertEqual(export(.plain("\u{3000}\u{3000}中文")), "\u{3000}\u{3000}中文\n")
+        let doc = EditorDocument(paragraphs: [Paragraph(runs: [InlineRun(text: "a\u{00A0}", style: bold), InlineRun(text: "b")])])
+        XCTAssertEqual(export(doc), "**a**&nbsp;b\n")
+    }
+
     func testEscapesMarkdownSyntaxAndLineStarts() {
         XCTAssertEqual(export(.plain("# not heading\n1. not list\n[[link]] *a*")),
                        "\\# not heading\n1\\. not list\n\\[\\[link\\]\\] \\*a\\*\n")
@@ -59,7 +76,81 @@ final class ObsidianBackendTests: XCTestCase {
 
     override func tearDown() { try? FileManager.default.removeItem(at: vault) }
 
-    func backend(_ vault: URL?) -> ObsidianBackend { ObsidianBackend(vault: { vault }, now: { Date(timeIntervalSince1970: 0) }) }
+    lazy var store: DestinationStore = {
+        let name = "NotesMate.obsidianTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        return DestinationStore(keys: .init(id: "id", name: "name", group: "group", selectorAvailable: "available"), defaults: defaults)
+    }()
+
+    func backend(_ vault: URL?) -> ObsidianBackend {
+        ObsidianBackend(vault: { vault }, now: { Date(timeIntervalSince1970: 0) }, store: store)
+    }
+
+    func outsideDirectory() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("outside-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    func pngCount(in directory: URL) -> Int {
+        ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasSuffix(".png") }.count
+    }
+
+    func testSaveUsesTheVaultCapturedWhenPrepared() throws {
+        let other = try outsideDirectory()
+        var current: URL? = vault
+        let backend = ObsidianBackend(vault: { current }, store: store)
+        let plan = try backend.prepareSave(.plain("captured"), destination: .init(destination: nil, revision: 0))
+        current = other
+        XCTAssertEqual(plan.commit(), .success)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("captured.md").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: other.appendingPathComponent("captured.md").path))
+    }
+
+    func testSelectedFolderBeyondEnumerationIsKept() throws {
+        let deep = "Inbox/Sub/a/b/c/d"
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent(deep), withIntermediateDirectories: true)
+        store.target = SaveDestination(id: deep, name: deep, group: "")
+        XCTAssertTrue(try backend(vault).fetchDestinations().contains { $0.id == deep })
+    }
+
+    func testAttachmentPathCannotEscapeVault() throws {
+        let outside = try outsideDirectory()
+        try FileManager.default.createSymbolicLink(at: vault.appendingPathComponent("Linked"), withDestinationURL: outside)
+        for setting in ["../\(outside.lastPathComponent)", "Linked", "Linked/../../\(outside.lastPathComponent)"] {
+            try Data("{\"attachmentFolderPath\":\"\(setting)\"}".utf8).write(to: vault.appendingPathComponent(".obsidian/app.json"))
+            XCTAssertEqual(try backend(vault).prepareSave(pngDocument(title: "Esc"), destination: .init(destination: nil, revision: 0)).commit(), .success)
+        }
+        XCTAssertEqual(pngCount(in: outside), 0)
+        XCTAssertEqual(pngCount(in: vault), 3)
+    }
+
+    func testDestinationSymlinkOutsideVaultFallsBackToRoot() throws {
+        let outside = try outsideDirectory()
+        try FileManager.default.createSymbolicLink(at: vault.appendingPathComponent("Out"), withDestinationURL: outside)
+        let destination = DestinationSelection(destination: SaveDestination(id: "Out", name: "", group: ""), revision: 0)
+        XCTAssertEqual(try backend(vault).prepareSave(.plain("x"), destination: destination).commit(), .successUsingDefaultFolder)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("x.md").path))
+    }
+
+    func testTitleIgnoresImages() {
+        let id = UUID()
+        let image = Paragraph(runs: [InlineRun(text: "\u{FFFC}", assetID: id)])
+        let asset = [id: ImageAsset(data: Data(), width: 1, height: 1)]
+        XCTAssertEqual(ObsidianBackend.title(for: EditorDocument(paragraphs: [image, Paragraph(runs: [InlineRun(text: "Real")])], assets: asset), date: Date()), "Real")
+        XCTAssertTrue(ObsidianBackend.title(for: EditorDocument(paragraphs: [image], assets: asset), date: Date()).hasPrefix("NotesMate "))
+    }
+
+    func testRefreshRequestsStayUniqueAcrossStates() {
+        var old = DestinationRefreshState(store: store)
+        let stale = old.begin()
+        var replacement = DestinationRefreshState(store: store)
+        let fresh = replacement.begin()
+        XCTAssertFalse(replacement.isCurrent(stale))
+        XCTAssertTrue(replacement.isCurrent(fresh))
+    }
 
     func pngDocument(title: String) -> EditorDocument {
         let image = NSImage(size: NSSize(width: 2, height: 2))

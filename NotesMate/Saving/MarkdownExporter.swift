@@ -35,13 +35,30 @@ enum MarkdownExporter {
             }
             if paragraph.kind.isCode {
                 flushBody()
+                // Images cannot render inside a fence: close it around each image and reopen after.
                 var lines: [String] = []
+                func flushCode() {
+                    guard !lines.isEmpty else { return }
+                    let fence = codeFence(for: lines.joined(separator: "\n"), minimum: 3)
+                    blocks.append(([fence] + lines + [fence]).joined(separator: "\n"))
+                    lines.removeAll()
+                }
                 while index < document.paragraphs.count, document.paragraphs[index].kind.isCode {
-                    lines.append(inline(document.paragraphs[index].runs, code: true))
+                    let runs = document.paragraphs[index].runs
+                    var text = ""
+                    for run in runs {
+                        if let id = run.assetID {
+                            if !text.isEmpty { lines.append(text); text = "" }
+                            flushCode()
+                            blocks.append(image(id, imageIndex)); imageIndex += 1
+                        } else {
+                            text += run.text.replacingOccurrences(of: "\u{2028}", with: "\n")
+                        }
+                    }
+                    if !text.isEmpty || !runs.contains(where: { $0.assetID != nil }) { lines.append(text) }
                     index += 1
                 }
-                let fence = codeFence(for: lines.joined(separator: "\n"), minimum: 3)
-                blocks.append(([fence] + lines + [fence]).joined(separator: "\n"))
+                flushCode()
                 continue
             }
             switch paragraph.kind {
@@ -71,10 +88,10 @@ enum MarkdownExporter {
         let segments = text.components(separatedBy: "\u{2028}")
         return segments.map { segment -> String in
             // Emphasis delimiters cannot be adjacent to whitespace; keep it outside.
-            let core = segment.trimmingCharacters(in: .whitespaces)
-            guard !core.isEmpty else { return preservingSpaces(segment) }
-            let leading = String(segment.prefix { $0 == " " || $0 == "\t" })
-            let trailing = String(segment.reversed().prefix { $0 == " " || $0 == "\t" }.reversed())
+            let leading = String(segment.prefix(while: isWhitespace))
+            guard leading.count < segment.count else { return preservingSpaces(segment) }
+            let trailing = String(segment.reversed().prefix(while: isWhitespace).reversed())
+            let core = String(segment.dropFirst(leading.count).dropLast(trailing.count))
             var body: String
             if marks.contains(.code) || monospaced {
                 let fence = codeFence(for: core, minimum: 1)
@@ -92,10 +109,25 @@ enum MarkdownExporter {
     }
 
     /// Markdown collapses runs of spaces and treats leading indentation as code.
+    /// Keeps every whitespace character: the first ASCII space stays a breakable space,
+    /// repeated spaces, tabs and no-break spaces become `&nbsp;`, others (such as U+3000) stay literal.
     private static func preservingSpaces(_ text: String) -> String {
-        let spaces = text.replacingOccurrences(of: "\t", with: "    ")
-        guard !spaces.isEmpty else { return "" }
-        return " " + String(repeating: "&nbsp;", count: spaces.count - 1)
+        var result = ""
+        var afterSpace = false
+        for character in text {
+            switch character {
+            case " ": result += afterSpace ? "&nbsp;" : " "; afterSpace = true; continue
+            case "\t": result += String(repeating: "&nbsp;", count: 4)
+            case "\u{00A0}": result += "&nbsp;"
+            default: result.append(character)
+            }
+            afterSpace = false
+        }
+        return result
+    }
+
+    private static func isWhitespace(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy(CharacterSet.whitespaces.contains)
     }
 
     static func escape(_ text: String) -> String {

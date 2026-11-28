@@ -360,9 +360,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func openObsidian() {
-        let note = ObsidianVault.lastNote.flatMap { FileManager.default.fileExists(atPath: $0.path) ? $0 : nil }
-        let target = (note ?? ObsidianVault.resolve()).flatMap(ObsidianVault.openURL(for:))
-            ?? URL(string: "obsidian://open")!
+        let target = ObsidianVault.openTarget() ?? URL(string: "obsidian://open")!
         guard NSWorkspace.shared.urlForApplication(toOpen: target) != nil else {
             showAlert(title: EditorLanguage.text("Unable to Open Obsidian"), message: EditorLanguage.text("Obsidian could not be found."))
             return

@@ -32,6 +32,35 @@ enum ObsidianVault {
         set { defaults.set(newValue?.path, forKey: lastNoteKey) }
     }
 
+    /// The last saved note if it still exists, else the vault, checked inside the bookmark's access scope.
+    static func openTarget() -> URL? {
+        let vault = resolve()
+        let scoped = vault?.startAccessingSecurityScopedResource() ?? false
+        defer { if scoped { vault?.stopAccessingSecurityScopedResource() } }
+        if let note = lastNote, FileManager.default.fileExists(atPath: note.path) { return openURL(for: note) }
+        return vault.flatMap(openURL(for:))
+    }
+
+    /// The path after following `..` and symlinks component by component, as the file system would.
+    static func physicalPath(_ url: URL) -> String {
+        var current = URL(fileURLWithPath: "/")
+        for component in url.pathComponents.dropFirst() {
+            switch component {
+            case ".", "": continue
+            case "..": current.deleteLastPathComponent()
+            default:
+                current.appendPathComponent(component)
+                if FileManager.default.fileExists(atPath: current.path) { current = current.resolvingSymlinksInPath() }
+            }
+        }
+        return current.path
+    }
+
+    static func isInside(_ url: URL, vault: URL) -> Bool {
+        let root = physicalPath(vault), path = physicalPath(url)
+        return path == root || path.hasPrefix(root.hasSuffix("/") ? root : root + "/")
+    }
+
     static func openURL(for target: URL) -> URL? {
         var components = URLComponents()
         components.scheme = "obsidian"
@@ -86,14 +115,18 @@ final class ObsidianBackend: NoteBackend {
 
     private let vault: () -> URL?
     private let now: () -> Date
+    let destinations: DestinationStore
 
-    init(vault: @escaping () -> URL? = ObsidianVault.resolve, now: @escaping () -> Date = Date.init) {
+    init(vault: @escaping () -> URL? = ObsidianVault.resolve, now: @escaping () -> Date = Date.init,
+         store: DestinationStore = ObsidianBackend.destinationStore) {
         self.vault = vault
         self.now = now
+        self.destinations = store
     }
 
+    static let destinationLimit = 500
+
     let kind = BackendKind.obsidian
-    var destinations: DestinationStore { Self.destinationStore }
     var authorizationSettingsURL: URL? { nil }
 
     var text: BackendText {
@@ -124,7 +157,12 @@ final class ObsidianBackend: NoteBackend {
             if enumerator.level >= 4 { enumerator.skipDescendants() }
             let relative = String(url.standardizedFileURL.path.dropFirst(root.count + 1))
             result.append(SaveDestination(id: relative, name: relative, group: vault.lastPathComponent))
-            if result.count >= 500 { break }
+            if result.count >= Self.destinationLimit { break }
+        }
+        // The list is capped, so keep a selection that still exists even when it was not enumerated.
+        if let target = destinations.target, !result.contains(where: { $0.id == target.id }),
+           Self.existingFolder(target.id, in: vault) != nil {
+            result.append(SaveDestination(id: target.id, name: target.id, group: vault.lastPathComponent))
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
@@ -140,17 +178,22 @@ final class ObsidianBackend: NoteBackend {
             assets.append(Asset(id: id, data: data))
         }
         let title = Self.title(for: document, date: now())
-        let vault = vault
+        // The destination folder is relative to this vault; switching vaults must not redirect the save.
+        let vault = vault()
         return PreparedSave(destination: destination) {
-            Self.write(document: document, title: title, assets: assets, destination: destination.destination, vault: vault())
+            Self.write(document: document, title: title, assets: assets, destination: destination.destination, vault: vault)
         }
     }
 
     static func title(for document: EditorDocument, date: Date) -> String {
-        let source = document.paragraphs.first { $0.kind.isHeading && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
-            ?? document.paragraphs.first { !$0.kind.isCode && !$0.text.trimmingCharacters(in: .whitespaces).isEmpty }
+        func text(_ paragraph: Paragraph) -> String {
+            paragraph.runs.filter { $0.assetID == nil }.map(\.text).joined()
+                .replacingOccurrences(of: "\u{FFFC}", with: "").trimmingCharacters(in: .whitespaces)
+        }
+        let source = document.paragraphs.first { $0.kind.isHeading && !text($0).isEmpty }
+            ?? document.paragraphs.first { !$0.kind.isCode && !text($0).isEmpty }
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|#^[]\u{2028}").union(.newlines).union(.controlCharacters)
-        var title = (source?.text ?? "").components(separatedBy: forbidden).joined(separator: " ")
+        var title = (source.map(text) ?? "").components(separatedBy: forbidden).joined(separator: " ")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         while title.hasPrefix(".") { title.removeFirst() }
         if title.count > 60 { title = String(title.prefix(60)).trimmingCharacters(in: .whitespaces) }
@@ -161,6 +204,15 @@ final class ObsidianBackend: NoteBackend {
             title = "NotesMate " + formatter.string(from: date)
         }
         return title
+    }
+
+    /// A directory inside the vault, after resolving `..` and symlinks.
+    static func existingFolder(_ relative: String, in vault: URL) -> URL? {
+        let candidate = vault.appendingPathComponent(relative, isDirectory: true)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory), isDirectory.boolValue,
+              ObsidianVault.isInside(candidate, vault: vault) else { return nil }
+        return candidate
     }
 
     static func uniqueURL(in directory: URL, base: String, ext: String) -> URL {
@@ -199,15 +251,13 @@ final class ObsidianBackend: NoteBackend {
         var folder = vault
         var usedDefault = false
         if let destination {
-            let candidate = vault.appendingPathComponent(destination.id, isDirectory: true)
-            if fm.fileExists(atPath: candidate.path, isDirectory: &isDirectory), isDirectory.boolValue,
-               candidate.standardizedFileURL.path.hasPrefix(vault.standardizedFileURL.path + "/") {
-                folder = candidate
-            } else { usedDefault = true }
+            if let candidate = existingFolder(destination.id, in: vault) { folder = candidate } else { usedDefault = true }
         }
         var written: [URL] = []
         do {
-            let attachmentFolder = ObsidianAttachmentLocation.read(vault: vault).directory(vault: vault, noteFolder: folder)
+            var attachmentFolder = ObsidianAttachmentLocation.read(vault: vault).directory(vault: vault, noteFolder: folder)
+            // Images must stay in the vault even if the configured path uses `..` or an outward symlink.
+            if !ObsidianVault.isInside(attachmentFolder, vault: vault) { attachmentFolder = vault }
             var links: [UUID: String] = [:]
             if !assets.isEmpty { try fm.createDirectory(at: attachmentFolder, withIntermediateDirectories: true) }
             for (i, asset) in assets.enumerated() {
