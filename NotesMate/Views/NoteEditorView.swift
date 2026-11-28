@@ -283,7 +283,7 @@ struct NoteEditorView: View {
                 model.tips.saveHover($0)
             }
             .overlay(alignment: .bottomTrailing) {
-                SaveShortcutTip(tips: model.tips).offset(y: -34)
+                SaveShortcutTip(tips: model.tips, title: backend.text.save).offset(y: -34)
             }
             .animation(.easeOut(duration: 0.12), value: isSaveHovered)
             .accessibilityLabel(backend.text.save)

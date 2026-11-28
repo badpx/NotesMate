@@ -99,12 +99,14 @@ private struct TipDismissStyle: ButtonStyle {
 
 struct SaveShortcutTip: View {
     @ObservedObject var tips: EditorTipsController
+    /// The active backend's save wording.
+    var title: String = EditorTip.save.message
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var body: some View {
         Group {
             if tips.visible == .save {
                 HStack(spacing: 6) {
-                    Text(EditorTip.save.message)
+                    Text(title)
                     Image(nsImage: TipKeycap.image(["⌘", "↩"]))
                         .accessibilityHidden(true)
                 }
@@ -113,7 +115,7 @@ struct SaveShortcutTip: View {
                 .padding(.horizontal, 10).padding(.vertical, 6)
                 .modifier(TipSurface())
                 .fixedSize()
-                .accessibilityLabel(EditorLanguage.text("Save to Notes, Command Return"))
+                .accessibilityLabel(EditorLanguage.format("{0}, Command Return", title))
                 .transition(.opacity)
             }
         }
