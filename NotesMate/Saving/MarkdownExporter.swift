@@ -27,7 +27,7 @@ enum MarkdownExporter {
                 while index < document.paragraphs.count, let item = lists[index] {
                     let indent = String(repeating: "    ", count: item.exportDepth - 1)
                     let marker = item.kind == .ordered ? "\(item.number). " : "- "
-                    lines.append(indent + marker + inline(document.paragraphs[index].runs))
+                    lines.append(indent + marker + lineStartEscaped(inline(document.paragraphs[index].runs)))
                     index += 1
                 }
                 blocks.append(lines.joined(separator: "\n"))
@@ -76,17 +76,26 @@ enum MarkdownExporter {
     }
 
     static func renderRuns(_ runs: [InlineRun], code: Bool, image: (UUID) -> String) -> String {
-        runs.map { run in
+        func edge(_ run: InlineRun?, last: Bool) -> Character? {
+            guard let run else { return nil }
+            if run.assetID != nil { return last ? ")" : "!" }
+            return last ? run.text.last : run.text.first
+        }
+        return runs.indices.map { i in
+            let run = runs[i]
             if let id = run.assetID { return image(id) }
             if code { return run.text.replacingOccurrences(of: "\u{2028}", with: "\n") }
-            return styled(run.text, marks: run.style.marks, monospaced: run.style.font?.monospaced == true)
+            return styled(run.text, marks: run.style.marks, monospaced: run.style.font?.monospaced == true,
+                          before: edge(i > 0 ? runs[i - 1] : nil, last: true),
+                          after: edge(i + 1 < runs.count ? runs[i + 1] : nil, last: false))
         }.joined()
     }
 
-    private static func styled(_ text: String, marks: InlineMarks, monospaced: Bool) -> String {
+    private static func styled(_ text: String, marks: InlineMarks, monospaced: Bool,
+                               before: Character? = nil, after: Character? = nil) -> String {
         guard !text.isEmpty else { return "" }
         let segments = text.components(separatedBy: "\u{2028}")
-        return segments.map { segment -> String in
+        return segments.enumerated().map { index, segment -> String in
             // Emphasis delimiters cannot be adjacent to whitespace; keep it outside.
             let leading = String(segment.prefix(while: isWhitespace))
             guard leading.count < segment.count else { return preservingSpaces(segment) }
@@ -100,10 +109,18 @@ enum MarkdownExporter {
             } else {
                 body = escape(core)
             }
-            if marks.contains(.strike) { body = "~~\(body)~~" }
+            let outerBefore = leading.isEmpty ? (index == 0 ? before : ">") : " "
+            let outerAfter = trailing.isEmpty ? (index == segments.count - 1 ? after : "<") : " "
+            // `**`/`*`/`~~` only parse when not wedged between a word character and punctuation; use HTML there.
+            func wrap(_ delimiter: String, _ tag: String) {
+                let blocked = (isWord(outerBefore) && body.first.map(isPunctuation) == true)
+                    || (isWord(outerAfter) && body.last.map(isPunctuation) == true)
+                body = blocked ? "<\(tag)>\(body)</\(tag)>" : delimiter + body + delimiter
+            }
+            if marks.contains(.strike) { wrap("~~", "del") }
             if marks.contains(.underline) { body = "<u>\(body)</u>" }
-            if marks.contains(.italic) { body = "*\(body)*" }
-            if marks.contains(.bold) { body = "**\(body)**" }
+            if marks.contains(.italic) { wrap("*", "em") }
+            if marks.contains(.bold) { wrap("**", "strong") }
             return preservingSpaces(leading) + body + preservingSpaces(trailing)
         }.joined(separator: "<br>")
     }
@@ -124,6 +141,15 @@ enum MarkdownExporter {
             afterSpace = false
         }
         return result
+    }
+
+    private static func isPunctuation(_ character: Character) -> Bool {
+        character.unicodeScalars.allSatisfy { CharacterSet.punctuationCharacters.contains($0) || CharacterSet.symbols.contains($0) }
+    }
+
+    private static func isWord(_ character: Character?) -> Bool {
+        guard let character else { return false }
+        return !isWhitespace(character) && !character.isNewline && !isPunctuation(character)
     }
 
     private static func isWhitespace(_ character: Character) -> Bool {

@@ -50,6 +50,24 @@ final class MarkdownExporterTests: XCTestCase {
         XCTAssertEqual(export(doc), "**a**&nbsp;b\n")
     }
 
+    func testListItemsEscapeBlockMarkers() {
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(kind: .list(.unordered, 1), runs: [InlineRun(text: "# literal")]),
+            Paragraph(kind: .list(.unordered, 1), runs: [InlineRun(text: "- literal")]),
+        ])
+        XCTAssertEqual(export(doc), "- \\# literal\n- \\- literal\n")
+    }
+
+    func testEmphasisBetweenWordsAndPunctuationUsesHTML() {
+        var bold = InlineStyle(); bold.marks = [.bold]
+        var italic = InlineStyle(); italic.marks = [.italic]
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(runs: [InlineRun(text: "文本"), InlineRun(text: "（重点）", style: bold), InlineRun(text: "继续")]),
+            Paragraph(runs: [InlineRun(text: "（重点）", style: bold), InlineRun(text: "a"), InlineRun(text: "b", style: italic), InlineRun(text: "c")]),
+        ])
+        XCTAssertEqual(export(doc), "文本<strong>（重点）</strong>继续\n<strong>（重点）</strong>a*b*c\n")
+    }
+
     func testEscapesMarkdownSyntaxAndLineStarts() {
         XCTAssertEqual(export(.plain("# not heading\n1. not list\n[[link]] *a*")),
                        "\\# not heading\n1\\. not list\n\\[\\[link\\]\\] \\*a\\*\n")
@@ -141,6 +159,40 @@ final class ObsidianBackendTests: XCTestCase {
         let asset = [id: ImageAsset(data: Data(), width: 1, height: 1)]
         XCTAssertEqual(ObsidianBackend.title(for: EditorDocument(paragraphs: [image, Paragraph(runs: [InlineRun(text: "Real")])], assets: asset), date: Date()), "Real")
         XCTAssertTrue(ObsidianBackend.title(for: EditorDocument(paragraphs: [image], assets: asset), date: Date()).hasPrefix("NotesMate "))
+    }
+
+    func testScanOfVanishedVaultFails() throws {
+        let gone = try outsideDirectory()
+        try FileManager.default.removeItem(at: gone)
+        XCTAssertThrowsError(try backend(gone).fetchDestinations())
+    }
+
+    func testLastNoteIsRecordedPerVault() throws {
+        let name = "NotesMate.obsidianLast.\(UUID().uuidString)"
+        let previous = ObsidianVault.defaults
+        ObsidianVault.defaults = UserDefaults(suiteName: name)!
+        defer { ObsidianVault.defaults.removePersistentDomain(forName: name); ObsidianVault.defaults = previous }
+        let other = try outsideDirectory()
+        XCTAssertEqual(try backend(vault).prepareSave(.plain("old"), destination: .init(destination: nil, revision: 0)).commit(), .success)
+        ObsidianVault.recordLastNote(other.appendingPathComponent("new.md"), in: other)
+        let drained = expectation(description: "main")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 5)
+        XCTAssertEqual(ObsidianVault.lastNote(in: other)?.lastPathComponent, "new.md")
+        XCTAssertEqual(ObsidianVault.lastNote(in: vault)?.lastPathComponent, "old.md")
+    }
+
+    func testLongEmojiTitleFitsFileNameLimit() throws {
+        let family = String(repeating: "👨‍👩‍👧‍👦", count: 40)
+        XCTAssertEqual(try backend(vault).prepareSave(pngDocument(title: family), destination: .init(destination: nil, revision: 0)).commit(), .success)
+        let names = try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { $0.hasPrefix("👨") }
+        XCTAssertEqual(names.count, 2)
+        XCTAssertTrue(names.allSatisfy { $0.utf8.count <= 255 })
+    }
+
+    func testAmpersandInAttachmentLinkIsEncoded() throws {
+        XCTAssertEqual(try backend(vault).prepareSave(pngDocument(title: "A&copy;"), destination: .init(destination: nil, revision: 0)).commit(), .success)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("A&copy;.md")), "# A&amp;copy;\n\n![](A%26copy;.png)\n")
     }
 
     func testRefreshRequestsStayUniqueAcrossStates() {

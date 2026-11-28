@@ -97,6 +97,19 @@ final class BackendTests: XCTestCase {
         XCTAssertNil(store.target)
     }
 
+    func testFailedSaveKeepsTheBackendItStartedWith() {
+        let saving = FakeBackend(store: store())
+        saving.result = .unauthorized("denied")
+        let model = model(saving)
+        model.bridge.load(.plain("x"))
+        let done = expectation(description: "saved")
+        model.saveAsync { _ in done.fulfill() }
+        model.backend = FakeBackend(store: store())
+        wait(for: [done], timeout: 5)
+        XCTAssertTrue(model.lastSaveBackend === saving)
+        XCTAssertEqual(model.lastSaveError, .unauthorized("denied"))
+    }
+
     func testAppleNotesFiltersTrashedFolders() throws {
         let backend = AppleNotesBackend(loader: {
             [SaveDestination(id: "1", name: "Recently Deleted", group: "iCloud"),

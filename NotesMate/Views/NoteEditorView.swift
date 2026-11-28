@@ -11,6 +11,7 @@ struct NoteEditorView: View {
     @State private var presentingMenuOrSheet = false
     @State private var showSavedNotice = false
     @State private var savedNoticeGeneration = 0
+    @State private var savedNoticeText = ""
     @State private var folders: [SaveDestination] = []
     @State private var targetFolder: SaveDestination?
     @State private var isFolderSelectorAvailable: Bool
@@ -73,8 +74,9 @@ struct NoteEditorView: View {
             }
             toolbar
             if let error = model.lastSaveError {
-                Button(backend.text.saveFailed) {
-                    showError(message: error.errorDetail ?? "", unauthorized: error.needsAuthorization)
+                let failed = model.lastSaveBackend ?? backend
+                Button(failed.text.saveFailed) {
+                    showError(message: error.errorDetail ?? "", unauthorized: error.needsAuthorization, backend: failed)
                 }
                 .font(.system(size: 11))
                 .padding(8)
@@ -173,10 +175,10 @@ struct NoteEditorView: View {
         .overlay {
             if showSavedNotice {
                 ViewThatFits(in: .horizontal) {
-                    Text(backend.text.saved).fixedSize()
+                    Text(savedNoticeText).fixedSize()
                     Text(EditorLanguage.text("Saved")).fixedSize()
                 }
-                    .accessibilityLabel(backend.text.saved)
+                    .accessibilityLabel(savedNoticeText)
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
                     .lineLimit(1)
@@ -519,21 +521,26 @@ struct NoteEditorView: View {
         model.tips.activity()
         model.tips.setBlocked(true)
         showSavedNotice = false
+        // The user may switch backends while saving; report against the one that saved.
+        let saving = backend
         model.saveAsync { result in
             defer { updateTipBlocking() }
             switch result {
             case .success, .successUsingDefaultFolder:
-                store.recordSuccessfulSave()
-                isFolderSelectorAvailable = true
-                targetFolder = store.target
-                reloadCatalog()
+                saving.destinations.recordSuccessfulSave()
+                if saving === backend {
+                    isFolderSelectorAvailable = true
+                    targetFolder = store.target
+                    reloadCatalog()
+                }
+                savedNoticeText = saving.text.saved
                 showSavedNotice = true
                 savedNoticeGeneration += 1
                 DispatchQueue.main.async { onSaved() }
             case .unauthorized(let message):
-                showError(message: message, unauthorized: true)
+                showError(message: message, unauthorized: true, backend: saving)
             case .failed(let message), .outcomeUnknown(let message):
-                showError(message: message, unauthorized: false)
+                showError(message: message, unauthorized: false, backend: saving)
             }
         }
     }
@@ -552,7 +559,8 @@ struct NoteEditorView: View {
         return name
     }
 
-    private func showError(message: String, unauthorized: Bool) {
+    private func showError(message: String, unauthorized: Bool, backend: NoteBackend? = nil) {
+        let backend = backend ?? self.backend
         model.tips.setBlocked(true)
         defer { updateTipBlocking() }
         NSApp.activate(ignoringOtherApps: true)

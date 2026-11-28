@@ -26,10 +26,17 @@ enum ObsidianVault {
 
     static var isConfigured: Bool { defaults.data(forKey: bookmarkKey) != nil }
 
-    /// The most recently saved note, for opening it in Obsidian.
-    static var lastNote: URL? {
-        get { defaults.string(forKey: lastNoteKey).map { URL(fileURLWithPath: $0) } }
-        set { defaults.set(newValue?.path, forKey: lastNoteKey) }
+    /// The most recently saved note per vault, so a save that finishes after a vault switch
+    /// cannot replace the new vault's note.
+    static func lastNote(in vault: URL) -> URL? {
+        let notes = defaults.dictionary(forKey: lastNoteKey) as? [String: String]
+        return notes?[vault.standardizedFileURL.path].map { URL(fileURLWithPath: $0) }
+    }
+
+    static func recordLastNote(_ note: URL, in vault: URL) {
+        var notes = defaults.dictionary(forKey: lastNoteKey) as? [String: String] ?? [:]
+        notes[vault.standardizedFileURL.path] = note.path
+        defaults.set(notes, forKey: lastNoteKey)
     }
 
     /// The last saved note if it still exists, else the vault, checked inside the bookmark's access scope.
@@ -37,8 +44,9 @@ enum ObsidianVault {
         let vault = resolve()
         let scoped = vault?.startAccessingSecurityScopedResource() ?? false
         defer { if scoped { vault?.stopAccessingSecurityScopedResource() } }
-        if let note = lastNote, FileManager.default.fileExists(atPath: note.path) { return openURL(for: note) }
-        return vault.flatMap(openURL(for:))
+        guard let vault else { return nil }
+        if let note = lastNote(in: vault), FileManager.default.fileExists(atPath: note.path) { return openURL(for: note) }
+        return openURL(for: vault)
     }
 
     /// The path after following `..` and symlinks component by component, as the file system would.
@@ -125,6 +133,7 @@ final class ObsidianBackend: NoteBackend {
     }
 
     static let destinationLimit = 500
+    static let titleByteLimit = 200
 
     let kind = BackendKind.obsidian
     var authorizationSettingsURL: URL? { nil }
@@ -148,9 +157,21 @@ final class ObsidianBackend: NoteBackend {
         let scoped = vault.startAccessingSecurityScopedResource()
         defer { if scoped { vault.stopAccessingSecurityScopedResource() } }
         let fm = FileManager.default
-        guard let enumerator = fm.enumerator(at: vault, includingPropertiesForKeys: [.isDirectoryKey],
-                                             options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { throw VaultUnavailable() }
+        // An unreadable root must fail the scan; an empty list would clear the selected folder.
+        func requireReadableRoot() throws {
+            var isDirectory: ObjCBool = false
+            guard fm.fileExists(atPath: vault.path, isDirectory: &isDirectory), isDirectory.boolValue else { throw VaultUnavailable() }
+            _ = try fm.contentsOfDirectory(atPath: vault.path)
+        }
+        try requireReadableRoot()
+        var rootError: Error?
         let root = vault.standardizedFileURL.path
+        guard let enumerator = fm.enumerator(at: vault, includingPropertiesForKeys: [.isDirectoryKey],
+                                             options: [.skipsHiddenFiles, .skipsPackageDescendants],
+                                             errorHandler: { url, error in
+                                                 if url.standardizedFileURL.path == root { rootError = error }
+                                                 return true
+                                             }) else { throw VaultUnavailable() }
         var result: [SaveDestination] = []
         for case let url as URL in enumerator {
             guard (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true else { continue }
@@ -159,6 +180,8 @@ final class ObsidianBackend: NoteBackend {
             result.append(SaveDestination(id: relative, name: relative, group: vault.lastPathComponent))
             if result.count >= Self.destinationLimit { break }
         }
+        if let rootError { throw rootError }
+        try requireReadableRoot()
         // The list is capped, so keep a selection that still exists even when it was not enumerated.
         if let target = destinations.target, !result.contains(where: { $0.id == target.id }),
            Self.existingFolder(target.id, in: vault) != nil {
@@ -196,7 +219,10 @@ final class ObsidianBackend: NoteBackend {
         var title = (source.map(text) ?? "").components(separatedBy: forbidden).joined(separator: " ")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
         while title.hasPrefix(".") { title.removeFirst() }
-        if title.count > 60 { title = String(title.prefix(60)).trimmingCharacters(in: .whitespaces) }
+        if title.count > 60 { title = String(title.prefix(60)) }
+        // File names are limited to 255 UTF-8 bytes; leave room for " 12 345.png" style suffixes.
+        while title.utf8.count > titleByteLimit { title.removeLast() }
+        title = title.trimmingCharacters(in: .whitespaces)
         if title.isEmpty {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -234,7 +260,8 @@ final class ObsidianBackend: NoteBackend {
         while common < min(from.count, to.count - 1), from[common] == to[common] { common += 1 }
         let parts = Array(repeating: "..", count: from.count - common) + to[common...]
         var allowed = CharacterSet.urlPathAllowed
-        allowed.remove(charactersIn: "()")
+        // `&` would start an HTML entity such as `&copy;` inside the link.
+        allowed.remove(charactersIn: "()&")
         return parts.map { $0.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0 }.joined(separator: "/")
     }
 
@@ -270,7 +297,7 @@ final class ObsidianBackend: NoteBackend {
             let note = uniqueURL(in: folder, base: title, ext: "md")
             try Data(markdown.utf8).write(to: note, options: .withoutOverwriting)
             written.append(note)
-            DispatchQueue.main.async { ObsidianVault.lastNote = note }
+            DispatchQueue.main.async { ObsidianVault.recordLastNote(note, in: vault) }
             return usedDefault ? .successUsingDefaultFolder : .success
         } catch {
             var detail = error.localizedDescription
