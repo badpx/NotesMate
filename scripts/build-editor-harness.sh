@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 bundle="$PWD/build/NotesMateEditorHarness.app"
 mkdir -p "$bundle/Contents/MacOS"
 sources=()
-while IFS= read -r file; do sources+=("$file"); done < <(find NotesMate/Editor NotesMate/Notes -name '*.swift' -type f | sort)
+while IFS= read -r file; do sources+=("$file"); done < <(find NotesMate/Editor NotesMate/Notes NotesMate/Saving -name '*.swift' -type f | sort)
 xcrun swiftc -module-cache-path "${TMPDIR:-/tmp}/notesmate-module-cache" -swift-version 5 -target "$(uname -m)-apple-macos13.0" \
     "${sources[@]}" NotesMate/Views/RichTextEditor.swift NotesMate/Views/NoteEditorView.swift NotesMate/PanelController.swift \
     Tests/ManualHarness/main.swift -o "$bundle/Contents/MacOS/NotesMateEditorHarness"

@@ -13,12 +13,16 @@ final class NoteEditorModel: ObservableObject {
     private var hasDraft = false
     private(set) var recoveryMessage: String?
     @Published private(set) var isSaving = false
-    @Published private(set) var lastSaveError: NotesSaver.SaveResult?
+    @Published private(set) var lastSaveError: SaveResult?
+    /// The backend future saves go to; an in-flight save keeps the backend it started with.
+    var backend: NoteBackend
     private var quitCompletions: [(Bool) -> Void] = []
     @Published private(set) var draftPersistenceFailed = false
     private static let saveQueue = DispatchQueue(label: "NotesMate.save", qos: .userInitiated)
 
-    init(drafts: DraftStore = DraftStore(), restore: Bool = true, tips: EditorTipsController = EditorTipsController()) {
+    init(drafts: DraftStore = DraftStore(), restore: Bool = true, tips: EditorTipsController = EditorTipsController(),
+         backend: NoteBackend = BackendRegistry.active) {
+        self.backend = backend
         self.bridge = AppKitInputBridge()
         self.drafts = drafts
         self.tips = tips
@@ -63,7 +67,6 @@ final class NoteEditorModel: ObservableObject {
     }
 
     var isEmpty: Bool { !bridge.document.canSend }
-    var images: [NSImage] { bridge.document.assetOrder.compactMap { bridge.document.assets[$0].flatMap { NSImage(data: $0.data) } } }
     var attachmentCount: Int { bridge.document.assetOrder.count }
     var isComposing: Bool { bridge.isComposing }
     var selectedBlock: BlockKind? {
@@ -85,26 +88,35 @@ final class NoteEditorModel: ObservableObject {
     func setBlock(_ kind: BlockKind) { bridge.execute(.block(kind), name: EditorLanguage.text("Paragraph Style")) }
     func toggleList(_ kind: ListKind) { bridge.execute(.list(kind), name: EditorLanguage.text("List")) }
 
-    func exportContent() -> NotesSaver.NoteContent? {
+    /// Freezes the committed document and the backend's current destination.
+    func prepareSave() -> (backend: NoteBackend, plan: Result<PreparedSave, Error>)? {
         guard !bridge.isComposing, !isEmpty else { return nil }
-        let result = HTMLExporter.export(bridge.document)
-        return NotesSaver.NoteContent(bodyHTML: result.bodyHTML, images: images,
-                                      target: FolderCatalog.selection)
+        let backend = backend
+        return (backend, Result { try backend.prepareSave(bridge.document, destination: backend.destinations.selection) })
     }
 
     @discardableResult
-    func save(using writer: (NotesSaver.NoteContent) -> NotesSaver.SaveResult = NotesSaver.save) -> NotesSaver.SaveResult? {
-        guard !isSaving, quitCompletions.isEmpty, let content = exportContent() else { return nil }
+    func save() -> SaveResult? {
+        guard !isSaving, quitCompletions.isEmpty, let prepared = prepareSave() else { return nil }
         let revision = bridge.document.revision
         let inputGeneration = bridge.inputGeneration
-        let result = writer(content)
-        finishSave(result, content: content, revision: revision, inputGeneration: inputGeneration)
+        let result = Self.run(prepared.plan)
+        finishSave(result, backend: prepared.backend, plan: prepared.plan, revision: revision, inputGeneration: inputGeneration)
         return result
     }
 
-    private func finishSave(_ result: NotesSaver.SaveResult, content: NotesSaver.NoteContent,
+    private static func run(_ plan: Result<PreparedSave, Error>) -> SaveResult {
+        switch plan {
+        case .success(let plan): return plan.commit()
+        case .failure(let error): return .failed(error.localizedDescription)
+        }
+    }
+
+    private func finishSave(_ result: SaveResult, backend: NoteBackend, plan: Result<PreparedSave, Error>,
                             revision: UInt64, inputGeneration: UInt64) {
-        if case .successUsingDefaultFolder = result { FolderCatalog.invalidate(content.target) }
+        if case .successUsingDefaultFolder = result, case .success(let plan) = plan {
+            backend.destinations.invalidate(plan.destination)
+        }
         lastSaveError = result.succeeded ? nil : result
         if result.succeeded, !bridge.isComposing,
            bridge.document.revision == revision, bridge.inputGeneration == inputGeneration { clear() }
@@ -124,16 +136,15 @@ final class NoteEditorModel: ObservableObject {
         bridge.hooks.emit(.draftCreated, context: bridge.hookContext)
     }
 
-    func saveAsync(using writer: @escaping (NotesSaver.NoteContent) -> NotesSaver.SaveResult = NotesSaver.save,
-                   completion: @escaping (NotesSaver.SaveResult) -> Void) {
-        guard !isSaving, quitCompletions.isEmpty, let content = exportContent() else { return }
+    func saveAsync(completion: @escaping (SaveResult) -> Void) {
+        guard !isSaving, quitCompletions.isEmpty, let prepared = prepareSave() else { return }
         let revision = bridge.document.revision
         let inputGeneration = bridge.inputGeneration
         isSaving = true
         Self.saveQueue.async {
-            let result = autoreleasepool { writer(content) }
+            let result = autoreleasepool { Self.run(prepared.plan) }
             DispatchQueue.main.async {
-                self.finishSave(result, content: content, revision: revision, inputGeneration: inputGeneration)
+                self.finishSave(result, backend: prepared.backend, plan: prepared.plan, revision: revision, inputGeneration: inputGeneration)
                 self.isSaving = false
                 completion(result)
                 let waiting = self.quitCompletions

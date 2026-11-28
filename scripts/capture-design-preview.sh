@@ -13,7 +13,7 @@ if [[ ! -f "$icon_app/Contents/Resources/Assets.car" || ! -f "$icon_app/Contents
     fi
 fi
 sources=()
-while IFS= read -r file; do sources+=("$file"); done < <(rg --files NotesMate/Editor NotesMate/Notes -g '*.swift' | sort)
+while IFS= read -r file; do sources+=("$file"); done < <(rg --files NotesMate/Editor NotesMate/Notes NotesMate/Saving -g '*.swift' | sort)
 xcrun swiftc -module-cache-path "${TMPDIR:-/tmp}/notesmate-module-cache" -swift-version 5 -target "$(uname -m)-apple-macos13.0" \
     "${sources[@]}" NotesMate/Views/RichTextEditor.swift NotesMate/Views/NoteEditorView.swift \
     Tests/DesignPreview/main.swift -o "$preview_bundle/Contents/MacOS/NotesMateDesignPreview"

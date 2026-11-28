@@ -11,18 +11,18 @@ struct NoteEditorView: View {
     @State private var presentingMenuOrSheet = false
     @State private var showSavedNotice = false
     @State private var savedNoticeGeneration = 0
-    @State private var folders: [NotesFolder] = []
-    @State private var targetFolder: NotesFolder? = FolderCatalog.target
-    @State private var isFolderSelectorAvailable = FolderCatalog.isSelectorAvailable
+    @State private var folders: [SaveDestination] = []
+    @State private var targetFolder: SaveDestination?
+    @State private var isFolderSelectorAvailable: Bool
     @State private var catalogState: CatalogState = .loading
-    @State private var folderRefresh = FolderRefreshState()
+    @State private var folderRefresh: DestinationRefreshState
 
     private enum CatalogState {
         case loading, loaded
         case failed(message: String, unauthorized: Bool)
     }
 
-    private let folderLoader: () throws -> [NotesFolder]
+    private let folderLoader: (() throws -> [SaveDestination])?
     private let onClose: () -> Void
     private let onPinChanged: (Bool) -> Void
     private let onSaved: () -> Void
@@ -33,21 +33,23 @@ struct NoteEditorView: View {
         onPinChanged: @escaping (Bool) -> Void,
         onSaved: @escaping () -> Void,
         model: NoteEditorModel = NoteEditorModel(),
-        saveAction: ((NotesSaver.NoteContent) -> NotesSaver.SaveResult)? = nil,
-        initialFolder: NotesFolder? = FolderCatalog.target,
-        folderLoader: @escaping () throws -> [NotesFolder] = { try FolderCatalog.fetch() }
+        initialFolder: SaveDestination? = nil,
+        folderLoader: (() throws -> [SaveDestination])? = nil
     ) {
         _isPinned = State(initialValue: isPinned)
         self.onClose = onClose
         self.onPinChanged = onPinChanged
         self.onSaved = onSaved
         self._model = StateObject(wrappedValue: model)
-        self.saveAction = saveAction
         self.folderLoader = folderLoader
-        self._targetFolder = State(initialValue: initialFolder)
+        let store = model.backend.destinations
+        self._targetFolder = State(initialValue: initialFolder ?? store.target)
+        self._isFolderSelectorAvailable = State(initialValue: store.isSelectorAvailable)
+        self._folderRefresh = State(initialValue: DestinationRefreshState(store: store))
     }
 
-    private let saveAction: ((NotesSaver.NoteContent) -> NotesSaver.SaveResult)?
+    private var backend: NoteBackend { model.backend }
+    private var store: DestinationStore { model.backend.destinations }
 
     var body: some View {
         let _ = languageRevision
@@ -71,7 +73,7 @@ struct NoteEditorView: View {
             }
             toolbar
             if let error = model.lastSaveError {
-                Button(EditorLanguage.text("Unable to Save to Notes")) {
+                Button(backend.text.saveFailed) {
                     showError(message: error.errorDetail ?? "", unauthorized: error.needsAuthorization)
                 }
                 .font(.system(size: 11))
@@ -123,8 +125,8 @@ struct NoteEditorView: View {
                 ProgressView()
                     .controlSize(.small)
                     .frame(width: 14, height: 14)
-                    .accessibilityHint(EditorLanguage.text("Saving to Notes…"))
-                    .accessibilityLabel(EditorLanguage.text("Saving to Notes"))
+                    .accessibilityHint(backend.text.savingHint)
+                    .accessibilityLabel(backend.text.saving)
             }
             Spacer()
             HStack(spacing: 8) {
@@ -163,10 +165,10 @@ struct NoteEditorView: View {
         .overlay {
             if showSavedNotice {
                 ViewThatFits(in: .horizontal) {
-                    Text(EditorLanguage.text("Saved to Apple Notes")).fixedSize()
+                    Text(backend.text.saved).fixedSize()
                     Text(EditorLanguage.text("Saved")).fixedSize()
                 }
-                    .accessibilityLabel(EditorLanguage.text("Saved to Apple Notes"))
+                    .accessibilityLabel(backend.text.saved)
                     .font(.system(size: 11, weight: .regular))
                     .foregroundStyle(Color(nsColor: .tertiaryLabelColor))
                     .lineLimit(1)
@@ -276,7 +278,7 @@ struct NoteEditorView: View {
                 SaveShortcutTip(tips: model.tips).offset(y: -34)
             }
             .animation(.easeOut(duration: 0.12), value: isSaveHovered)
-            .accessibilityLabel(EditorLanguage.text("Save to Notes"))
+            .accessibilityLabel(backend.text.save)
             .accessibilityHint(model.isEmpty
                 ? EditorLanguage.text("Add content to save a note")
                 : EditorLanguage.text("Command Return"))
@@ -319,7 +321,7 @@ struct NoteEditorView: View {
         var targets: [MenuActionTarget] = []
         switch catalogState {
         case .loading:
-            menu.addItem(Self.makeItem(EditorLanguage.text("Loading Notes folders…"), enabled: false, targets: &targets))
+            menu.addItem(Self.makeItem(backend.text.loadingDestinations, enabled: false, targets: &targets))
         case .failed(let message, let unauthorized):
             menu.addItem(Self.makeItem(EditorLanguage.text("Couldn’t Load Folders — Retry"), targets: &targets) {
                 self.retryCatalog(message: message, unauthorized: unauthorized)
@@ -349,36 +351,29 @@ struct NoteEditorView: View {
         }
     }
 
-    /// 废纸篓文件夹（保存到废纸篓没有意义），中英文系统名都排除。
-    static let trashedFolderNames: Set<String> = ["Recently Deleted", "最近删除"]
-
-    static func isTrashedFolder(_ folder: NotesFolder) -> Bool {
-        trashedFolderNames.contains(folder.name)
-    }
-
     /// 构建目录选择菜单项（internal 以便离线断言结构）。规则：
-    /// 过滤废纸篓；多账户才显示组标题（11px 灰字禁用项）且组间分隔线；
+    /// 多账户才显示组标题（11px 灰字禁用项）且组间分隔线；
     /// 有组标题时文件夹项统一缩进一级（目录数据无层级信息）。
     static func buildFolderMenuItems(
-        folders: [NotesFolder],
-        targetFolder: NotesFolder?,
+        folders: [SaveDestination],
+        targetFolder: SaveDestination?,
         targets: inout [MenuActionTarget],
-        select: @escaping (NotesFolder?) -> Void
+        select: @escaping (SaveDestination?) -> Void
     ) -> [NSMenuItem] {
         var items: [NSMenuItem] = []
-        // 选中项是废纸篓时按未选择兜底
-        let target = targetFolder.flatMap { isTrashedFolder($0) ? nil : $0 }
-        let visible = folders.filter { !isTrashedFolder($0) }
+        // 已不在列表中的选中项按未选择兜底
+        let target = targetFolder.flatMap { folders.contains($0) ? $0 : nil }
+        let visible = folders
 
         items.append(makeItem(EditorLanguage.text("Default Folder"), state: target == nil ? .on : .off, targets: &targets) {
             select(nil)
         })
 
         var order: [String] = []
-        var grouped: [String: [NotesFolder]] = [:]
+        var grouped: [String: [SaveDestination]] = [:]
         for folder in visible {
-            if grouped[folder.accountName] == nil { order.append(folder.accountName) }
-            grouped[folder.accountName, default: []].append(folder)
+            if grouped[folder.group] == nil { order.append(folder.group) }
+            grouped[folder.group, default: []].append(folder)
         }
         let groups = order.map { (account: $0, folders: grouped[$0] ?? []) }
         let showHeaders = groups.count > 1
@@ -427,30 +422,29 @@ struct NoteEditorView: View {
         return item
     }
 
-    private func selectFolder(_ folder: NotesFolder?) {
-        // 废纸篓不可作为保存目标（兜底为默认文件夹）
-        let folder = folder.flatMap { Self.isTrashedFolder($0) ? nil : $0 }
-        FolderCatalog.target = folder
+    private func selectFolder(_ folder: SaveDestination?) {
+        store.target = folder
         targetFolder = folder
     }
 
     private func reloadCatalog() {
         let request = folderRefresh.begin()
         catalogState = .loading
+        let backend = backend
+        let loader = folderLoader ?? backend.fetchDestinations
         DispatchQueue.global(qos: .userInitiated).async {
-            let result = Result { try folderLoader() }
+            let result = Result { try loader() }
             DispatchQueue.main.async {
                 guard folderRefresh.isCurrent(request) else { return }
                 switch result {
                 case .success(let list):
                     folders = list
                     catalogState = .loaded
-                    folderRefresh.reconcile(list.filter { !Self.isTrashedFolder($0) }, for: request)
-                    targetFolder = FolderCatalog.target
+                    folderRefresh.reconcile(list, for: request)
+                    targetFolder = store.target
                 case .failure(let error):
-                    let scriptError = error as? NotesSaver.ScriptError
                     catalogState = .failed(message: error.localizedDescription,
-                                           unauthorized: scriptError.map { NotesAutomationPermission.isAuthorizationError($0.number) } ?? false)
+                                           unauthorized: backend.isAuthorizationError(error))
                 }
             }
         }
@@ -517,13 +511,13 @@ struct NoteEditorView: View {
         model.tips.activity()
         model.tips.setBlocked(true)
         showSavedNotice = false
-        model.saveAsync(using: saveAction ?? NotesSaver.save) { result in
+        model.saveAsync { result in
             defer { updateTipBlocking() }
             switch result {
             case .success, .successUsingDefaultFolder:
-                FolderCatalog.recordSuccessfulSave()
+                store.recordSuccessfulSave()
                 isFolderSelectorAvailable = true
-                targetFolder = FolderCatalog.target
+                targetFolder = store.target
                 reloadCatalog()
                 showSavedNotice = true
                 savedNoticeGeneration += 1
@@ -557,16 +551,16 @@ struct NoteEditorView: View {
         let alert = NSAlert()
         alert.alertStyle = .warning
         if unauthorized {
-            alert.messageText = EditorLanguage.text("Permission to Control Notes Required")
-            alert.informativeText = message + EditorLanguage.text("\n\nAllow NotesMate to control Notes in System Settings, then try again.")
+            alert.messageText = backend.text.authorizationTitle
+            alert.informativeText = message + backend.text.authorizationAdvice
             alert.addButton(withTitle: EditorLanguage.text("Open System Settings"))
             alert.addButton(withTitle: EditorLanguage.text("Cancel"))
             let response = alert.runModal()
-            if response == .alertFirstButtonReturn {
-                NSWorkspace.shared.open(NotesAutomationPermission.settingsURL)
+            if response == .alertFirstButtonReturn, let url = backend.authorizationSettingsURL {
+                NSWorkspace.shared.open(url)
             }
         } else {
-            alert.messageText = EditorLanguage.text("Unable to Save to Notes")
+            alert.messageText = backend.text.saveFailed
             alert.informativeText = message
             alert.addButton(withTitle: EditorLanguage.text("OK"))
             alert.runModal()

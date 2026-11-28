@@ -8,27 +8,7 @@ enum NotesSaver {
         let bodyHTML: String
         /// One image per occurrence, in the same order as HTMLExporter.imagePlaceholder.
         let images: [NSImage]
-        var target: FolderCatalog.Selection = .init(folder: nil, revision: 0)
-    }
-
-    enum SaveResult: Equatable {
-        case success
-        case successUsingDefaultFolder
-        case unauthorized(String)
-        case failed(String)
-        case outcomeUnknown(String)
-
-        var succeeded: Bool { self == .success || self == .successUsingDefaultFolder }
-        var errorDetail: String? {
-            switch self {
-            case .success, .successUsingDefaultFolder: return nil
-            case .unauthorized(let detail), .failed(let detail), .outcomeUnknown(let detail): return detail
-            }
-        }
-        var needsAuthorization: Bool {
-            if case .unauthorized = self { return true }
-            return false
-        }
+        var target: DestinationSelection = .init(destination: nil, revision: 0)
     }
 
     struct ScriptError: LocalizedError {
@@ -59,7 +39,7 @@ enum NotesSaver {
     }
 
     static func save(_ content: NoteContent) -> SaveResult {
-        save(content, execute: runScript, folderID: content.target.folder?.id)
+        save(content, execute: runScript, folderID: content.target.destination?.id)
     }
 
     /// Injection keeps automated failure tests out of the user's Notes database.
@@ -131,7 +111,7 @@ enum NotesSaver {
             let unknown = missingNoteID || (creating && (error as? ScriptError)?.number == -1712)
             if unknown {
                 let destination = usedDefaultFolder ? EditorLanguage.text("Default Folder")
-                    : content.target.folder.map { "\($0.accountName) / \($0.name) (\($0.id))" } ?? folderID ?? EditorLanguage.text("Default Folder")
+                    : content.target.destination.map { "\($0.group) / \($0.name) (\($0.id))" } ?? folderID ?? EditorLanguage.text("Default Folder")
                 detail += EditorLanguage.format("\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}.",
                     started, destination)
             }

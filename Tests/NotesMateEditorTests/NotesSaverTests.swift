@@ -140,9 +140,9 @@ final class NotesSaverTests: XCTestCase {
             "broken line\n" +
             "iCloud\t\t缺 ID\n"
         XCTAssertEqual(FolderCatalog.parse(output), [
-            NotesFolder(id: "x-coredata://A/ICFolder/p1", name: "收件箱", accountName: "iCloud"),
-            NotesFolder(id: "x-coredata://A/ICFolder/p2", name: "工作 笔记", accountName: "iCloud"),
-            NotesFolder(id: "x-coredata://B/ICFolder/p9", name: "本地", accountName: "On My Mac"),
+            NotesFolder(id: "x-coredata://A/ICFolder/p1", name: "收件箱", group: "iCloud"),
+            NotesFolder(id: "x-coredata://A/ICFolder/p2", name: "工作 笔记", group: "iCloud"),
+            NotesFolder(id: "x-coredata://B/ICFolder/p9", name: "本地", group: "On My Mac"),
         ])
         XCTAssertEqual(FolderCatalog.parse(""), [])
     }
@@ -151,7 +151,7 @@ final class NotesSaverTests: XCTestCase {
         var script = ""
         let folders = try FolderCatalog.fetch(execute: { script = $0; return "iCloud\tx-coredata://A/ICFolder/p1\t收件箱\n" })
         XCTAssertTrue(script.contains("folders of acc"))
-        XCTAssertEqual(folders, [NotesFolder(id: "x-coredata://A/ICFolder/p1", name: "收件箱", accountName: "iCloud")])
+        XCTAssertEqual(folders, [NotesFolder(id: "x-coredata://A/ICFolder/p1", name: "收件箱", group: "iCloud")])
     }
 
     func testMakeScriptTargetsFolderIDWithEscaping() {
@@ -211,42 +211,42 @@ final class NotesSaverTests: XCTestCase {
         let name = "NotesMate.folderSelector.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
-        let previousDefaults = FolderCatalog.defaults
-        FolderCatalog.defaults = defaults
-        defer { FolderCatalog.defaults = previousDefaults }
+        let previousDefaults = AppleNotesBackend.destinationStore.defaults
+        AppleNotesBackend.destinationStore.defaults = defaults
+        defer { AppleNotesBackend.destinationStore.defaults = previousDefaults }
 
-        FolderCatalog.prepareForLaunch(hadOpenedEditorBefore: false)
-        XCTAssertFalse(FolderCatalog.isSelectorAvailable)
-        FolderCatalog.prepareForLaunch(hadOpenedEditorBefore: true)
-        XCTAssertFalse(FolderCatalog.isSelectorAvailable, "A restart before the first save must not load folders")
-        FolderCatalog.recordSuccessfulSave()
-        XCTAssertTrue(FolderCatalog.isSelectorAvailable)
+        AppleNotesBackend.destinationStore.prepareForLaunch(hadOpenedEditorBefore: false)
+        XCTAssertFalse(AppleNotesBackend.destinationStore.isSelectorAvailable)
+        AppleNotesBackend.destinationStore.prepareForLaunch(hadOpenedEditorBefore: true)
+        XCTAssertFalse(AppleNotesBackend.destinationStore.isSelectorAvailable, "A restart before the first save must not load folders")
+        AppleNotesBackend.destinationStore.recordSuccessfulSave()
+        XCTAssertTrue(AppleNotesBackend.destinationStore.isSelectorAvailable)
     }
 
     func testExistingInstallationKeepsFolderSelector() {
         let name = "NotesMate.folderSelector.legacy.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
-        let previousDefaults = FolderCatalog.defaults
-        FolderCatalog.defaults = defaults
-        defer { FolderCatalog.defaults = previousDefaults }
+        let previousDefaults = AppleNotesBackend.destinationStore.defaults
+        AppleNotesBackend.destinationStore.defaults = defaults
+        defer { AppleNotesBackend.destinationStore.defaults = previousDefaults }
 
-        FolderCatalog.prepareForLaunch(hadOpenedEditorBefore: true)
-        XCTAssertTrue(FolderCatalog.isSelectorAvailable)
+        AppleNotesBackend.destinationStore.prepareForLaunch(hadOpenedEditorBefore: true)
+        XCTAssertTrue(AppleNotesBackend.destinationStore.isSelectorAvailable)
     }
 
     func testTargetFolderPersistsAcrossDefaultsRoundTrip() {
         let suiteName = "NotesMateTests.\(UUID().uuidString)"
         let suite = UserDefaults(suiteName: suiteName)!
         defer { suite.removePersistentDomain(forName: suiteName) }
-        FolderCatalog.defaults = suite
-        defer { FolderCatalog.defaults = .standard }
-        XCTAssertNil(FolderCatalog.target)
-        let folder = NotesFolder(id: "x-coredata://A/ICFolder/p1", name: "收件箱", accountName: "iCloud")
-        FolderCatalog.target = folder
-        XCTAssertEqual(FolderCatalog.target, folder)
-        FolderCatalog.target = nil
-        XCTAssertNil(FolderCatalog.target)
+        AppleNotesBackend.destinationStore.defaults = suite
+        defer { AppleNotesBackend.destinationStore.defaults = .standard }
+        XCTAssertNil(AppleNotesBackend.destinationStore.target)
+        let folder = NotesFolder(id: "x-coredata://A/ICFolder/p1", name: "收件箱", group: "iCloud")
+        AppleNotesBackend.destinationStore.target = folder
+        XCTAssertEqual(AppleNotesBackend.destinationStore.target, folder)
+        AppleNotesBackend.destinationStore.target = nil
+        XCTAssertNil(AppleNotesBackend.destinationStore.target)
         XCTAssertNil(suite.string(forKey: "NotesMate.targetFolder.id"))
     }
 }
