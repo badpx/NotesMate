@@ -76,6 +76,16 @@ final class MarkdownExporterTests: XCTestCase {
         XCTAssertEqual(export(doc), "**ab**\\\n`ab`\\\n**a**<strong>*b*</strong>\n")
     }
 
+    func testSpacesAcrossStyleBoundariesAreKept() {
+        var bold = InlineStyle(); bold.marks = [.bold]
+        var italic = InlineStyle(); italic.marks = [.italic]
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(runs: [InlineRun(text: "a ", style: bold), InlineRun(text: " b", style: italic)]),
+            Paragraph(runs: [InlineRun(text: "a ", style: bold), InlineRun(text: " "), InlineRun(text: " b", style: italic)]),
+        ])
+        XCTAssertEqual(export(doc), "**a** &nbsp;*b*\\\n**a** &nbsp;&nbsp;*b*\n")
+    }
+
     func testBodyParagraphsKeepHardBreaks() {
         let doc = EditorDocument(paragraphs: ["one", "two", "", "three"].map { Paragraph(runs: [InlineRun(text: $0)]) })
         XCTAssertEqual(export(doc), "one\\\ntwo\n\nthree\n")

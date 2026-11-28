@@ -113,11 +113,16 @@ enum MarkdownExporter {
             if pieces[i].assetID != nil { return last ? ")" : "!" }
             return last ? pieces[i].text.last : pieces[i].text.first
         }
+        // Whether the output so far ends in a space, carried across pieces so `"a "` + `" b"`
+        // keeps both spaces instead of letting Markdown collapse them.
+        var afterSpace = Array(repeating: false, count: pieces.count + 1)
         func render(_ i: Int, html: Bool) -> String {
             let piece = pieces[i]
-            if let id = piece.assetID { return image(id) }
+            var state = afterSpace[i]
+            defer { afterSpace[i + 1] = state }
+            if let id = piece.assetID { state = false; return image(id) }
             return styled(piece.text, marks: piece.marks, monospaced: piece.code,
-                          before: edge(i - 1, last: true), after: edge(i + 1, last: false), html: html)
+                          before: edge(i - 1, last: true), after: edge(i + 1, last: false), html: html, afterSpace: &state)
         }
         var output = pieces.indices.map { render($0, html: false) }
         // Different styles can still touch (`**a***b*`); switch one side to HTML tags there.
@@ -134,13 +139,14 @@ enum MarkdownExporter {
     }
 
     private static func styled(_ text: String, marks: InlineMarks, monospaced: Bool,
-                               before: Character? = nil, after: Character? = nil, html: Bool = false) -> String {
+                               before: Character?, after: Character?, html: Bool, afterSpace: inout Bool) -> String {
         guard !text.isEmpty else { return "" }
         let segments = text.components(separatedBy: "\u{2028}")
         return segments.enumerated().map { index, segment -> String in
+            if index > 0 { afterSpace = false }
             // Emphasis delimiters cannot be adjacent to whitespace; keep it outside.
             let leading = String(segment.prefix(while: isWhitespace))
-            guard leading.count < segment.count else { return preservingSpaces(segment) }
+            guard leading.count < segment.count else { return preservingSpaces(segment, afterSpace: &afterSpace) }
             let trailing = String(segment.reversed().prefix(while: isWhitespace).reversed())
             let core = String(segment.dropFirst(leading.count).dropLast(trailing.count))
             var body: String
@@ -163,16 +169,17 @@ enum MarkdownExporter {
             if marks.contains(.underline) { body = "<u>\(body)</u>" }
             if marks.contains(.italic) { wrap("*", "em") }
             if marks.contains(.bold) { wrap("**", "strong") }
-            return preservingSpaces(leading) + body + preservingSpaces(trailing)
+            let prefix = preservingSpaces(leading, afterSpace: &afterSpace)
+            afterSpace = false
+            return prefix + body + preservingSpaces(trailing, afterSpace: &afterSpace)
         }.joined(separator: "<br>")
     }
 
     /// Markdown collapses runs of spaces and treats leading indentation as code.
     /// Keeps every whitespace character: the first ASCII space stays a breakable space,
     /// repeated spaces, tabs and no-break spaces become `&nbsp;`, others (such as U+3000) stay literal.
-    private static func preservingSpaces(_ text: String) -> String {
+    private static func preservingSpaces(_ text: String, afterSpace: inout Bool) -> String {
         var result = ""
-        var afterSpace = false
         for character in text {
             switch character {
             case " ": result += afterSpace ? "&nbsp;" : " "; afterSpace = true; continue
