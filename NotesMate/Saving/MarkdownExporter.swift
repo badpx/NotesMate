@@ -24,10 +24,15 @@ enum MarkdownExporter {
             if lists[index] != nil {
                 flushBody()
                 var lines: [String] = []
+                // Per level: the item's indent and where its content starts. A child must reach the
+                // parent's content column (wide markers like `100. `) to stay nested.
+                var levels: [(indent: Int, content: Int)] = []
                 while index < document.paragraphs.count, let item = lists[index] {
-                    let indent = String(repeating: "    ", count: item.exportDepth - 1)
+                    levels.removeLast(max(0, levels.count - (item.exportDepth - 1)))
+                    let indent = levels.last.map { max($0.indent + 4, $0.content) } ?? 0
                     let marker = item.kind == .ordered ? "\(item.number). " : "- "
-                    lines.append(indent + marker + lineStartEscaped(inline(document.paragraphs[index].runs)))
+                    levels.append((indent, indent + marker.count))
+                    lines.append(String(repeating: " ", count: indent) + marker + lineStartEscaped(inline(document.paragraphs[index].runs)))
                     index += 1
                 }
                 blocks.append(lines.joined(separator: "\n"))
@@ -161,7 +166,7 @@ enum MarkdownExporter {
         var previous: Character?
         for character in text {
             switch character {
-            case "\\", "`", "*", "_", "[", "]", "<", ">", "~", "|", "$", "=", "%":
+            case "\\", "`", "*", "_", "[", "]", "<", ">", "~", "|", "$", "=", "%", "#", "^":
                 result.append("\\"); result.append(character)
             case "&":
                 result.append("&amp;")

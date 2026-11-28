@@ -265,6 +265,20 @@ final class ObsidianBackend: NoteBackend {
         return parts.map { $0.addingPercentEncoding(withAllowedCharacters: allowed) ?? $0 }.joined(separator: "/")
     }
 
+    /// Writes to a private temporary file first, so a failed write never leaves a partial file
+    /// under the final name, then moves it into place without replacing an existing file.
+    static func writeNew(_ data: Data, to file: URL) throws {
+        let fm = FileManager.default
+        let temporary = file.deletingLastPathComponent().appendingPathComponent(".notesmate-\(UUID().uuidString).tmp")
+        do {
+            try data.write(to: temporary, options: .withoutOverwriting)
+            try fm.moveItem(at: temporary, to: file)
+        } catch {
+            try? fm.removeItem(at: temporary)
+            throw error
+        }
+    }
+
     static func write(document: EditorDocument, title: String, assets: [Asset],
                       destination: SaveDestination?, vault: URL?) -> SaveResult {
         guard let vault else { return .unauthorized(VaultUnavailable().localizedDescription) }
@@ -289,13 +303,13 @@ final class ObsidianBackend: NoteBackend {
             if !assets.isEmpty { try fm.createDirectory(at: attachmentFolder, withIntermediateDirectories: true) }
             for (i, asset) in assets.enumerated() {
                 let file = uniqueURL(in: attachmentFolder, base: assets.count == 1 ? title : "\(title) \(i + 1)", ext: "png")
-                try asset.data.write(to: file, options: .withoutOverwriting)
+                try writeNew(asset.data, to: file)
                 written.append(file)
                 links[asset.id] = link(from: folder, to: file)
             }
             let markdown = MarkdownExporter.export(document) { id, _ in "![](\(links[id] ?? ""))" }
             let note = uniqueURL(in: folder, base: title, ext: "md")
-            try Data(markdown.utf8).write(to: note, options: .withoutOverwriting)
+            try writeNew(Data(markdown.utf8), to: note)
             written.append(note)
             DispatchQueue.main.async { ObsidianVault.recordLastNote(note, in: vault) }
             return usedDefault ? .successUsingDefaultFolder : .success

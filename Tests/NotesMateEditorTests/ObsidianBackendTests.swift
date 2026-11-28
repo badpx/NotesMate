@@ -50,6 +50,22 @@ final class MarkdownExporterTests: XCTestCase {
         XCTAssertEqual(export(doc), "**a**&nbsp;b\n")
     }
 
+    func testEscapesHashAndCaretAnywhere() {
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(kind: .heading(1), runs: [InlineRun(text: "Ticket #")]),
+            Paragraph(runs: [InlineRun(text: "Use ^literal #tag")]),
+        ])
+        XCTAssertEqual(export(doc), "# Ticket \\#\n\nUse \\^literal \\#tag\n")
+    }
+
+    func testChildIndentReachesWideParentMarker() {
+        let doc = EditorDocument(paragraphs: (1...100).map { Paragraph(kind: .list(.ordered, 1), runs: [InlineRun(text: "item \($0)")]) }
+            + [Paragraph(kind: .list(.unordered, 2), runs: [InlineRun(text: "child")]),
+               Paragraph(kind: .list(.unordered, 3), runs: [InlineRun(text: "grandchild")])])
+        let lines = export(doc).split(separator: "\n")
+        XCTAssertEqual(lines.suffix(3), ["100. item 100", "     - child", "         - grandchild"])
+    }
+
     func testListItemsEscapeBlockMarkers() {
         let doc = EditorDocument(paragraphs: [
             Paragraph(kind: .list(.unordered, 1), runs: [InlineRun(text: "# literal")]),
@@ -159,6 +175,29 @@ final class ObsidianBackendTests: XCTestCase {
         let asset = [id: ImageAsset(data: Data(), width: 1, height: 1)]
         XCTAssertEqual(ObsidianBackend.title(for: EditorDocument(paragraphs: [image, Paragraph(runs: [InlineRun(text: "Real")])], assets: asset), date: Date()), "Real")
         XCTAssertTrue(ObsidianBackend.title(for: EditorDocument(paragraphs: [image], assets: asset), date: Date()).hasPrefix("NotesMate "))
+    }
+
+    func testFailedWriteLeavesNoPartialFiles() throws {
+        let plan = try backend(vault).prepareSave(pngDocument(title: "Big"), destination: .init(destination: nil, revision: 0))
+        var limit = rlimit()
+        getrlimit(RLIMIT_FSIZE, &limit)
+        let previousSignal = signal(SIGXFSZ, SIG_IGN)
+        var small = limit; small.rlim_cur = 16
+        setrlimit(RLIMIT_FSIZE, &small)
+        let result = plan.commit()
+        setrlimit(RLIMIT_FSIZE, &limit)
+        signal(SIGXFSZ, previousSignal)
+        guard case .failed = result else { return XCTFail("expected failure, got \(result)") }
+        let left = try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { $0 != ".obsidian" && $0 != "Inbox" }
+        XCTAssertEqual(left, [])
+    }
+
+    func testWriteNewNeverReplacesExistingFile() throws {
+        let file = vault.appendingPathComponent("keep.md")
+        try Data("original".utf8).write(to: file)
+        XCTAssertThrowsError(try ObsidianBackend.writeNew(Data("new".utf8), to: file))
+        XCTAssertEqual(try String(contentsOf: file), "original")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: vault.path).filter { $0.hasSuffix(".tmp") }, [])
     }
 
     func testScanOfVanishedVaultFails() throws {
