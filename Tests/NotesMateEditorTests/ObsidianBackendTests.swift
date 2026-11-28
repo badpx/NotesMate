@@ -1,0 +1,125 @@
+import AppKit
+import XCTest
+@testable import NotesMateEditor
+
+final class MarkdownExporterTests: XCTestCase {
+    func export(_ document: EditorDocument) -> String { MarkdownExporter.export(document) { _, i in "![](img\(i).png)" } }
+
+    func testBlocksAndInlineMarks() {
+        var bold = InlineStyle(); bold.marks = [.bold]
+        var code = InlineStyle(); code.marks = [.code]
+        var mixed = InlineStyle(); mixed.marks = [.italic, .strike, .underline]
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(kind: .heading(1), runs: [InlineRun(text: "Title")]),
+            Paragraph(runs: [InlineRun(text: "a "), InlineRun(text: "bold ", style: bold), InlineRun(text: "x*y", style: code)]),
+            Paragraph(runs: [InlineRun(text: "styled", style: mixed)]),
+            Paragraph(kind: .list(.unordered, 1), runs: [InlineRun(text: "one")]),
+            Paragraph(kind: .list(.ordered, 2), runs: [InlineRun(text: "two")]),
+            Paragraph(kind: .codeLine, runs: [InlineRun(text: "let *x* = 1")]),
+        ])
+        XCTAssertEqual(export(doc), """
+        # Title
+
+        a **bold** `x*y`
+        *<u>~~styled~~</u>*
+
+        - one
+            1. two
+
+        ```
+        let *x* = 1
+        ```
+
+        """)
+    }
+
+    func testEscapesMarkdownSyntaxAndLineStarts() {
+        XCTAssertEqual(export(.plain("# not heading\n1. not list\n[[link]] *a*")),
+                       "\\# not heading\n1\\. not list\n\\[\\[link\\]\\] \\*a\\*\n")
+    }
+
+    func testImagesAndCodeFenceGrowth() {
+        let id = UUID()
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(runs: [InlineRun(text: "\u{FFFC}", assetID: id)]),
+            Paragraph(kind: .codeLine, runs: [InlineRun(text: "```")]),
+        ], assets: [id: ImageAsset(data: Data(), width: 1, height: 1)])
+        XCTAssertEqual(export(doc), "![](img0.png)\n\n````\n```\n````\n")
+    }
+}
+
+final class ObsidianBackendTests: XCTestCase {
+    var vault: URL!
+
+    override func setUpWithError() throws {
+        vault = FileManager.default.temporaryDirectory.appendingPathComponent("vault-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent("Inbox/Sub"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: vault.appendingPathComponent(".obsidian"), withIntermediateDirectories: true)
+    }
+
+    override func tearDown() { try? FileManager.default.removeItem(at: vault) }
+
+    func backend(_ vault: URL?) -> ObsidianBackend { ObsidianBackend(vault: { vault }, now: { Date(timeIntervalSince1970: 0) }) }
+
+    func pngDocument(title: String) -> EditorDocument {
+        let image = NSImage(size: NSSize(width: 2, height: 2))
+        image.lockFocus(); NSColor.red.setFill(); NSRect(x: 0, y: 0, width: 2, height: 2).fill(); image.unlockFocus()
+        let id = UUID()
+        return EditorDocument(paragraphs: [
+            Paragraph(kind: .heading(1), runs: [InlineRun(text: title)]),
+            Paragraph(runs: [InlineRun(text: "\u{FFFC}", assetID: id)]),
+        ], assets: [id: ImageAsset(data: NotesSaver.pngData(for: image)!, width: 2, height: 2)])
+    }
+
+    func testListsVisibleSubfoldersOnly() throws {
+        XCTAssertEqual(try backend(vault).fetchDestinations().map(\.id), ["Inbox", "Inbox/Sub"])
+    }
+
+    func testWritesNoteAndAttachmentIntoConfiguredFolder() throws {
+        try Data(#"{"attachmentFolderPath":"./assets"}"#.utf8).write(to: vault.appendingPathComponent(".obsidian/app.json"))
+        let destination = DestinationSelection(destination: SaveDestination(id: "Inbox", name: "Inbox", group: ""), revision: 0)
+        let plan = try backend(vault).prepareSave(pngDocument(title: "Trip: Plan"), destination: destination)
+        XCTAssertEqual(plan.commit(), .success)
+        let note = vault.appendingPathComponent("Inbox/Trip Plan.md")
+        XCTAssertEqual(try String(contentsOf: note), "# Trip: Plan\n\n![](assets/Trip%20Plan.png)\n")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Inbox/assets/Trip Plan.png").path))
+        // Never overwrites: a second save gets a numbered name.
+        XCTAssertEqual(try backend(vault).prepareSave(pngDocument(title: "Trip: Plan"), destination: destination).commit(), .success)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("Inbox/Trip Plan 2.md").path))
+    }
+
+    func testVaultRootAttachmentsLinkUpward() throws {
+        let destination = DestinationSelection(destination: SaveDestination(id: "Inbox/Sub", name: "", group: ""), revision: 0)
+        XCTAssertEqual(try backend(vault).prepareSave(pngDocument(title: "Deep"), destination: destination).commit(), .success)
+        XCTAssertEqual(try String(contentsOf: vault.appendingPathComponent("Inbox/Sub/Deep.md")), "# Deep\n\n![](../../Deep.png)\n")
+    }
+
+    func testMissingFolderFallsBackToVaultRoot() throws {
+        let destination = DestinationSelection(destination: SaveDestination(id: "Gone", name: "", group: ""), revision: 0)
+        XCTAssertEqual(try backend(vault).prepareSave(.plain("hello"), destination: destination).commit(), .successUsingDefaultFolder)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: vault.appendingPathComponent("hello.md").path))
+    }
+
+    func testMissingVaultIsAuthorizationFailure() throws {
+        let result = try backend(nil).prepareSave(.plain("x"), destination: .init(destination: nil, revision: 0)).commit()
+        XCTAssertTrue(result.needsAuthorization)
+        XCTAssertTrue(backend(nil).isAuthorizationError(ObsidianBackend.VaultUnavailable()))
+    }
+
+    func testTitleSanitizingAndFallback() {
+        XCTAssertEqual(ObsidianBackend.title(for: .plain("  a/b:c?  \nmore"), date: Date()), "a b c")
+        XCTAssertEqual(ObsidianBackend.title(for: .plain("..hidden"), date: Date()), "hidden")
+        XCTAssertTrue(ObsidianBackend.title(for: .plain("   "), date: Date()).hasPrefix("NotesMate "))
+    }
+
+    func testAttachmentSettingParsing() {
+        XCTAssertEqual(ObsidianAttachmentLocation(setting: nil), .vaultRoot)
+        XCTAssertEqual(ObsidianAttachmentLocation(setting: "./"), .noteFolder)
+        XCTAssertEqual(ObsidianAttachmentLocation(setting: "./img"), .subfolderOfNote("img"))
+        XCTAssertEqual(ObsidianAttachmentLocation(setting: "Files/"), .vaultFolder("Files"))
+    }
+
+    func testOpenURLEncodesPath() {
+        XCTAssertEqual(ObsidianVault.openURL(for: URL(fileURLWithPath: "/a b/c.md"))?.absoluteString, "obsidian://open?path=/a%20b/c.md")
+    }
+}

@@ -2,6 +2,7 @@ import Foundation
 
 enum BackendKind: String, CaseIterable {
     case appleNotes = "apple-notes"
+    case obsidian
 }
 
 /// A backend-owned save location. Only the owning backend interprets `id`.
@@ -72,13 +73,28 @@ protocol NoteBackend: AnyObject {
 }
 
 enum BackendRegistry {
+    static let didChangeNotification = Notification.Name("NotesMate.backend.didChange")
+    private static let activeKey = "NotesMate.backend.active"
     private static let appleNotes = AppleNotesBackend()
+    private static let obsidian = ObsidianBackend()
+    static var defaults: UserDefaults = .standard
 
     static func backend(for kind: BackendKind) -> NoteBackend {
         switch kind {
         case .appleNotes: return appleNotes
+        case .obsidian: return obsidian
         }
     }
 
-    static var active: NoteBackend { backend(for: .appleNotes) }
+    static var activeKind: BackendKind {
+        defaults.string(forKey: activeKey).flatMap(BackendKind.init(rawValue:)) ?? .appleNotes
+    }
+
+    static var active: NoteBackend { backend(for: activeKind) }
+
+    static func activate(_ kind: BackendKind) {
+        guard kind != activeKind else { return }
+        defaults.set(kind.rawValue, forKey: activeKey)
+        NotificationCenter.default.post(name: didChangeNotification, object: nil)
+    }
 }

@@ -154,3 +154,25 @@
 "Retry" = "Coba lagi";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\nHasil penyimpanan tidak diketahui. Periksa Catatan sebelum mencoba lagi untuk menghindari duplikat. Mulai: {0}; tujuan: {1}.";
+
+// Obsidian
+"Save to Obsidian" = "Simpan ke Obsidian";
+"Saving to Obsidian" = "Menyimpan ke Obsidian";
+"Saving to Obsidian…" = "Menyimpan ke Obsidian…";
+"Saved to Obsidian" = "Tersimpan di Obsidian";
+"Unable to Save to Obsidian" = "Tidak Dapat Menyimpan ke Obsidian";
+"Loading Obsidian folders…" = "Memuat folder Obsidian…";
+"Obsidian Vault Access Required" = "Akses ke Vault Obsidian Diperlukan";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nPilih lagi vault Obsidian Anda dari menu NotesMate di bar menu, lalu coba lagi.";
+"Choose your Obsidian vault folder first." = "Pilih folder vault Obsidian Anda terlebih dahulu.";
+"\nCould not remove the incomplete file: {0}" = "\nTidak dapat menghapus file yang tidak lengkap: {0}";
+"Open Obsidian" = "Buka Obsidian";
+"Save To" = "Simpan Ke";
+"Apple Notes" = "Catatan Apple";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "Pilih Vault Obsidian…";
+"Choose your Obsidian vault folder." = "Pilih folder vault Obsidian Anda.";
+"Choose" = "Pilih";
+"Unable to Use This Folder" = "Tidak Dapat Menggunakan Folder Ini";
+"Unable to Open Obsidian" = "Tidak Dapat Membuka Obsidian";
+"Obsidian could not be found." = "Obsidian tidak ditemukan.";

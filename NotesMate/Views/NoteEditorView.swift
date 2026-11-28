@@ -100,6 +100,14 @@ struct NoteEditorView: View {
             model.tips.activity(clearStatus: false)
             model.bridge.textView?.needsDisplay = true
         }
+        .onReceive(NotificationCenter.default.publisher(for: BackendRegistry.didChangeNotification)) { _ in
+            model.backend = BackendRegistry.active
+            folders = []
+            targetFolder = store.target
+            isFolderSelectorAvailable = store.isSelectorAvailable
+            folderRefresh = DestinationRefreshState(store: store)
+            if isFolderSelectorAvailable { reloadCatalog() }
+        }
         .onAppear {
             if let message = model.recoveryMessage {
                 let alert = NSAlert()
@@ -550,7 +558,12 @@ struct NoteEditorView: View {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.alertStyle = .warning
-        if unauthorized {
+        if unauthorized, backend.authorizationSettingsURL == nil {
+            alert.messageText = backend.text.authorizationTitle
+            alert.informativeText = message + backend.text.authorizationAdvice
+            alert.addButton(withTitle: EditorLanguage.text("OK"))
+            alert.runModal()
+        } else if unauthorized {
             alert.messageText = backend.text.authorizationTitle
             alert.informativeText = message + backend.text.authorizationAdvice
             alert.addButton(withTitle: EditorLanguage.text("Open System Settings"))

@@ -154,3 +154,25 @@
 "Retry" = "再試行";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\n保存結果を確認できません。重複を避けるため、再試行する前にメモを確認してください。保存開始：{0}、保存先：{1}。";
+
+// Obsidian
+"Save to Obsidian" = "Obsidian に保存";
+"Saving to Obsidian" = "Obsidian に保存中";
+"Saving to Obsidian…" = "Obsidian に保存中…";
+"Saved to Obsidian" = "Obsidian に保存しました";
+"Unable to Save to Obsidian" = "Obsidian に保存できません";
+"Loading Obsidian folders…" = "Obsidian のフォルダを読み込み中…";
+"Obsidian Vault Access Required" = "Obsidian 保管庫へのアクセスが必要です";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nNotesMate のメニューバーメニューから Obsidian 保管庫を選び直して、もう一度お試しください。";
+"Choose your Obsidian vault folder first." = "先に Obsidian 保管庫フォルダを選択してください。";
+"\nCould not remove the incomplete file: {0}" = "\n未完了のファイルを削除できませんでした：{0}";
+"Open Obsidian" = "Obsidian を開く";
+"Save To" = "保存先";
+"Apple Notes" = "メモ";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "Obsidian 保管庫を選択…";
+"Choose your Obsidian vault folder." = "Obsidian 保管庫フォルダを選択してください。";
+"Choose" = "選択";
+"Unable to Use This Folder" = "このフォルダは使用できません";
+"Unable to Open Obsidian" = "Obsidian を開けません";
+"Obsidian could not be found." = "Obsidian が見つかりません。";

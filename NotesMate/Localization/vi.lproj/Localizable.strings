@@ -154,3 +154,25 @@
 "Retry" = "Thử lại";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\nKhông rõ kết quả lưu. Hãy kiểm tra Ghi chú trước khi thử lại để tránh trùng lặp. Bắt đầu lưu: {0}; đích: {1}.";
+
+// Obsidian
+"Save to Obsidian" = "Lưu vào Obsidian";
+"Saving to Obsidian" = "Đang lưu vào Obsidian";
+"Saving to Obsidian…" = "Đang lưu vào Obsidian…";
+"Saved to Obsidian" = "Đã lưu vào Obsidian";
+"Unable to Save to Obsidian" = "Không thể lưu vào Obsidian";
+"Loading Obsidian folders…" = "Đang tải thư mục Obsidian…";
+"Obsidian Vault Access Required" = "Cần quyền truy cập kho Obsidian";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nHãy chọn lại kho Obsidian từ menu NotesMate trên thanh menu, sau đó thử lại.";
+"Choose your Obsidian vault folder first." = "Hãy chọn thư mục kho Obsidian trước.";
+"\nCould not remove the incomplete file: {0}" = "\nKhông thể xóa tệp chưa hoàn tất: {0}";
+"Open Obsidian" = "Mở Obsidian";
+"Save To" = "Lưu vào";
+"Apple Notes" = "Ghi chú Apple";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "Chọn kho Obsidian…";
+"Choose your Obsidian vault folder." = "Hãy chọn thư mục kho Obsidian của bạn.";
+"Choose" = "Chọn";
+"Unable to Use This Folder" = "Không thể dùng thư mục này";
+"Unable to Open Obsidian" = "Không thể mở Obsidian";
+"Obsidian could not be found." = "Không tìm thấy Obsidian.";
