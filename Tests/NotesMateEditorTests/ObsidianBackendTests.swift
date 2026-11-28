@@ -20,7 +20,7 @@ final class MarkdownExporterTests: XCTestCase {
         XCTAssertEqual(export(doc), """
         # Title
 
-        a **bold** `x*y`
+        a **bold** `x*y`\\
         *<u>~~styled~~</u>*
 
         - one
@@ -66,6 +66,21 @@ final class MarkdownExporterTests: XCTestCase {
         XCTAssertEqual(lines.suffix(3), ["100. item 100", "     - child", "         - grandchild"])
     }
 
+    func testAdjacentRunsDoNotEmitTouchingDelimiters() {
+        func style(_ marks: InlineMarks, size: Int) -> InlineStyle { InlineStyle(marks: marks, font: FontIntent(size: size, monospaced: false)) }
+        let doc = EditorDocument(paragraphs: [
+            Paragraph(runs: [InlineRun(text: "a", style: style([.bold], size: 12)), InlineRun(text: "b", style: style([.bold], size: 20))]),
+            Paragraph(runs: [InlineRun(text: "a", style: style([.code], size: 12)), InlineRun(text: "b", style: style([.code], size: 20))]),
+            Paragraph(runs: [InlineRun(text: "a", style: style([.bold], size: 12)), InlineRun(text: "b", style: style([.bold, .italic], size: 12))]),
+        ])
+        XCTAssertEqual(export(doc), "**ab**\\\n`ab`\\\n**a**<strong>*b*</strong>\n")
+    }
+
+    func testBodyParagraphsKeepHardBreaks() {
+        let doc = EditorDocument(paragraphs: ["one", "two", "", "three"].map { Paragraph(runs: [InlineRun(text: $0)]) })
+        XCTAssertEqual(export(doc), "one\\\ntwo\n\nthree\n")
+    }
+
     func testListItemsEscapeBlockMarkers() {
         let doc = EditorDocument(paragraphs: [
             Paragraph(kind: .list(.unordered, 1), runs: [InlineRun(text: "# literal")]),
@@ -81,12 +96,12 @@ final class MarkdownExporterTests: XCTestCase {
             Paragraph(runs: [InlineRun(text: "文本"), InlineRun(text: "（重点）", style: bold), InlineRun(text: "继续")]),
             Paragraph(runs: [InlineRun(text: "（重点）", style: bold), InlineRun(text: "a"), InlineRun(text: "b", style: italic), InlineRun(text: "c")]),
         ])
-        XCTAssertEqual(export(doc), "文本<strong>（重点）</strong>继续\n<strong>（重点）</strong>a*b*c\n")
+        XCTAssertEqual(export(doc), "文本<strong>（重点）</strong>继续\\\n<strong>（重点）</strong>a*b*c\n")
     }
 
     func testEscapesMarkdownSyntaxAndLineStarts() {
         XCTAssertEqual(export(.plain("# not heading\n1. not list\n[[link]] *a*")),
-                       "\\# not heading\n1\\. not list\n\\[\\[link\\]\\] \\*a\\*\n")
+                       "\\# not heading\\\n1\\. not list\\\n\\[\\[link\\]\\] \\*a\\*\n")
     }
 
     func testImagesAndCodeFenceGrowth() {

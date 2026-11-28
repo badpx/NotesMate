@@ -15,7 +15,12 @@ enum MarkdownExporter {
         var blocks: [String] = []
         var bodyLines: [String] = []
         func flushBody() {
-            if !bodyLines.isEmpty { blocks.append(bodyLines.joined(separator: "\n")) }
+            // Each editor paragraph is its own line; with Obsidian's strict line breaks a bare newline
+            // would join them, so end lines with `\` (a hard break) unless a blank line follows.
+            let lines = bodyLines.indices.map { i in
+                i + 1 < bodyLines.count && !bodyLines[i].isEmpty && !bodyLines[i + 1].isEmpty ? bodyLines[i] + "\\" : bodyLines[i]
+            }
+            if !lines.isEmpty { blocks.append(lines.joined(separator: "\n")) }
             bodyLines.removeAll()
         }
         var index = 0
@@ -80,24 +85,56 @@ enum MarkdownExporter {
         return blocks.joined(separator: "\n\n") + "\n"
     }
 
+    private struct Piece {
+        var text: String
+        let marks: InlineMarks
+        let code: Bool
+        let assetID: UUID?
+    }
+
     static func renderRuns(_ runs: [InlineRun], code: Bool, image: (UUID) -> String) -> String {
-        func edge(_ run: InlineRun?, last: Bool) -> Character? {
-            guard let run else { return nil }
-            if run.assetID != nil { return last ? ")" : "!" }
-            return last ? run.text.last : run.text.first
+        if code {
+            return runs.map { run in run.assetID.map(image) ?? run.text.replacingOccurrences(of: "\u{2028}", with: "\n") }.joined()
         }
-        return runs.indices.map { i in
-            let run = runs[i]
-            if let id = run.assetID { return image(id) }
-            if code { return run.text.replacingOccurrences(of: "\u{2028}", with: "\n") }
-            return styled(run.text, marks: run.style.marks, monospaced: run.style.font?.monospaced == true,
-                          before: edge(i > 0 ? runs[i - 1] : nil, last: true),
-                          after: edge(i + 1 < runs.count ? runs[i + 1] : nil, last: false))
-        }.joined()
+        // Runs differing only in what Markdown cannot express (size, color) export as one span;
+        // separate spans would emit touching delimiters such as `**a****b**`.
+        var pieces: [Piece] = []
+        for run in runs where run.assetID != nil || !run.text.isEmpty {
+            let marks = run.style.marks.intersection([.bold, .italic, .strike, .underline])
+            let code = run.style.marks.contains(.code) || run.style.font?.monospaced == true
+            if run.assetID == nil, let last = pieces.last, last.assetID == nil, last.marks == marks, last.code == code {
+                pieces[pieces.count - 1].text += run.text
+            } else {
+                pieces.append(Piece(text: run.text, marks: marks, code: code, assetID: run.assetID))
+            }
+        }
+        func edge(_ i: Int, last: Bool) -> Character? {
+            guard pieces.indices.contains(i) else { return nil }
+            if pieces[i].assetID != nil { return last ? ")" : "!" }
+            return last ? pieces[i].text.last : pieces[i].text.first
+        }
+        func render(_ i: Int, html: Bool) -> String {
+            let piece = pieces[i]
+            if let id = piece.assetID { return image(id) }
+            return styled(piece.text, marks: piece.marks, monospaced: piece.code,
+                          before: edge(i - 1, last: true), after: edge(i + 1, last: false), html: html)
+        }
+        var output = pieces.indices.map { render($0, html: false) }
+        // Different styles can still touch (`**a***b*`); switch one side to HTML tags there.
+        func clash(_ i: Int) -> Bool { isDelimiter(output[i - 1].last) && isDelimiter(output[i].first) }
+        for i in output.indices.dropFirst() where clash(i) {
+            output[i] = render(i, html: true)
+            if clash(i) { output[i - 1] = render(i - 1, html: true) }
+        }
+        return output.joined()
+    }
+
+    private static func isDelimiter(_ character: Character?) -> Bool {
+        character.map { "*_~`".contains($0) } ?? false
     }
 
     private static func styled(_ text: String, marks: InlineMarks, monospaced: Bool,
-                               before: Character? = nil, after: Character? = nil) -> String {
+                               before: Character? = nil, after: Character? = nil, html: Bool = false) -> String {
         guard !text.isEmpty else { return "" }
         let segments = text.components(separatedBy: "\u{2028}")
         return segments.enumerated().map { index, segment -> String in
@@ -118,7 +155,7 @@ enum MarkdownExporter {
             let outerAfter = trailing.isEmpty ? (index == segments.count - 1 ? after : "<") : " "
             // `**`/`*`/`~~` only parse when not wedged between a word character and punctuation; use HTML there.
             func wrap(_ delimiter: String, _ tag: String) {
-                let blocked = (isWord(outerBefore) && body.first.map(isPunctuation) == true)
+                let blocked = html || (isWord(outerBefore) && body.first.map(isPunctuation) == true)
                     || (isWord(outerAfter) && body.last.map(isPunctuation) == true)
                 body = blocked ? "<\(tag)>\(body)</\(tag)>" : delimiter + body + delimiter
             }
