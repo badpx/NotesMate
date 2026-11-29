@@ -23,9 +23,7 @@ struct InlineSaveProbe {
             EditorDocument(paragraphs: [Paragraph(runs: [.image(b)])], assets: assets)
         ]
         for document in cases {
-            let model = NoteEditorModel(drafts: DraftStore(directory: FileManager.default.temporaryDirectory.appendingPathComponent("NotesMate-InlineSaveProbe-Drafts")), restore: false)
-            model.bridge.load(document)
-            let content = model.exportContent()!
+            let content = AppleNotesBackend.content(for: document)
             var noteID = ""
             let before = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
             let result = NotesSaver.save(content, execute: { script in

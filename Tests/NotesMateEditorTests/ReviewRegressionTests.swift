@@ -13,11 +13,11 @@ final class ReviewRegressionTests: XCTestCase {
 
     func isolatedFolders() {
         let name = "NotesMate.review.\(UUID().uuidString)"
-        let previous = FolderCatalog.defaults
+        let previous = AppleNotesBackend.destinationStore.defaults
         let defaults = UserDefaults(suiteName: name)!
-        FolderCatalog.defaults = defaults
+        AppleNotesBackend.destinationStore.defaults = defaults
         addTeardownBlock {
-            FolderCatalog.defaults = previous
+            AppleNotesBackend.destinationStore.defaults = previous
             defaults.removePersistentDomain(forName: name)
         }
     }
@@ -126,57 +126,57 @@ final class ReviewRegressionTests: XCTestCase {
 
     func testFolderFallbackUsesFrozenTargetAndPreservesNewSelectionIncludingABA() {
         isolatedFolders()
-        let a = NotesFolder(id: "a", name: "A", accountName: "account")
-        let b = NotesFolder(id: "b", name: "B", accountName: "account")
+        let a = NotesFolder(id: "a", name: "A", group: "account")
+        let b = NotesFolder(id: "b", name: "B", group: "account")
         for returnToA in [false, true] {
-            FolderCatalog.target = a
+            AppleNotesBackend.destinationStore.target = a
             let model = model()
             model.bridge.load(.plain("draft"))
             let done = expectation(description: "fallback")
             model.saveAsync(using: { content in
-                XCTAssertEqual(content.target.folder, a)
+                XCTAssertEqual(content.target.destination, a)
                 return NotesSaver.save(content, execute: { script in
                     if script.contains("folder id \"a\"") { throw NotesSaver.ScriptError(number: -1728, message: "gone") }
                     return "test-note"
-                }, folderID: content.target.folder?.id)
+                }, folderID: content.target.destination?.id)
             }) { result in
                 XCTAssertEqual(result, .successUsingDefaultFolder)
-                XCTAssertEqual(FolderCatalog.target, returnToA ? a : b)
+                XCTAssertEqual(AppleNotesBackend.destinationStore.target, returnToA ? a : b)
                 done.fulfill()
             }
-            FolderCatalog.target = b
-            if returnToA { FolderCatalog.target = a }
+            AppleNotesBackend.destinationStore.target = b
+            if returnToA { AppleNotesBackend.destinationStore.target = a }
             wait(for: [done], timeout: 3)
         }
-        FolderCatalog.target = a
-        let captured = FolderCatalog.selection
-        FolderCatalog.invalidate(captured)
-        XCTAssertNil(FolderCatalog.target)
+        AppleNotesBackend.destinationStore.target = a
+        let captured = AppleNotesBackend.destinationStore.selection
+        AppleNotesBackend.destinationStore.invalidate(captured)
+        XCTAssertNil(AppleNotesBackend.destinationStore.target)
     }
 
     func testFolderRefreshRejectsStaleListsAndRefreshesNamesByStableID() {
         isolatedFolders()
-        let a = NotesFolder(id: "a", name: "A", accountName: "old account")
-        let b = NotesFolder(id: "b", name: "B", accountName: "account")
-        FolderCatalog.target = a
-        var refresh = FolderRefreshState()
+        let a = NotesFolder(id: "a", name: "A", group: "old account")
+        let b = NotesFolder(id: "b", name: "B", group: "account")
+        AppleNotesBackend.destinationStore.target = a
+        var refresh = DestinationRefreshState(store: AppleNotesBackend.destinationStore)
         let old = refresh.begin(), latest = refresh.begin()
         refresh.reconcile([a, b], for: latest)
-        FolderCatalog.target = b
+        AppleNotesBackend.destinationStore.target = b
         XCTAssertFalse(refresh.isCurrent(old))
         refresh.reconcile([a], for: old)
-        XCTAssertEqual(FolderCatalog.target, b)
+        XCTAssertEqual(AppleNotesBackend.destinationStore.target, b)
         let inFlight = refresh.begin()
-        FolderCatalog.target = a
+        AppleNotesBackend.destinationStore.target = a
         refresh.reconcile([], for: inFlight)
-        XCTAssertEqual(FolderCatalog.target, a)
-        let renamed = NotesFolder(id: "a", name: "renamed", accountName: "new account")
+        XCTAssertEqual(AppleNotesBackend.destinationStore.target, a)
+        let renamed = NotesFolder(id: "a", name: "renamed", group: "new account")
         let renameRequest = refresh.begin()
         refresh.reconcile([renamed], for: renameRequest)
-        XCTAssertEqual(FolderCatalog.target, renamed)
+        XCTAssertEqual(AppleNotesBackend.destinationStore.target, renamed)
         let missing = refresh.begin()
         refresh.reconcile([], for: missing)
-        XCTAssertNil(FolderCatalog.target)
+        XCTAssertNil(AppleNotesBackend.destinationStore.target)
     }
 
     func testSameCharacterReplacementUpdatesStyleExportUndoAndRedo() {

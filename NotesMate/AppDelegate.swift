@@ -15,7 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
 
-        FolderCatalog.prepareForLaunch(hadOpenedEditorBefore: UserDefaults.standard.bool(forKey: Self.didShowFirstLaunchEditorKey))
+        AppleNotesBackend.destinationStore.prepareForLaunch(hadOpenedEditorBefore: UserDefaults.standard.bool(forKey: Self.didShowFirstLaunchEditorKey))
 
         panelController = PanelController()
 

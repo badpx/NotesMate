@@ -15,7 +15,7 @@ let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
 app.appearance = appearance
 let output = URL(fileURLWithPath: "build/design-preview")
 try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
-let sampleFolder = NotesFolder(id: "preview", name: language.hasPrefix("zh") ? "会议纪要" : "Meetings", accountName: "Preview")
+let sampleFolder = NotesFolder(id: "preview", name: language.hasPrefix("zh") ? "会议纪要" : "Meetings", group: "Preview")
 var windows: [NSWindow] = []
 var models: [NoteEditorModel] = []
 let tipsMode = args.contains("--tips")
@@ -46,7 +46,7 @@ for state in tipsMode ? ["heading-tip", "indent-tip", "code-tip", "save-tip", "s
         model.bridge.select(NSRange(location: model.bridge.document.length, length: 0))
     }
     let root = NoteEditorView(isPinned: false, onClose: {}, onPinChanged: { _ in }, onSaved: {}, model: model,
-                              saveAction: { _ in .success }, initialFolder: sampleFolder, folderLoader: { [sampleFolder] })
+                              initialFolder: sampleFolder, folderLoader: { [sampleFolder] })
     let hosting = NSHostingView(rootView: root)
     let window = NSWindow(contentRect: NSRect(x: -2000, y: -2000, width: width, height: 410),
                           styleMask: [.borderless], backing: .buffered, defer: false)
