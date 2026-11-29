@@ -5,34 +5,52 @@ enum AppIdentity {
     static let bundleIdentifier = "com.badpxx.notesmate"
 }
 
-/// Uses macOS's preferred language, including the per-app override, unless a Debug
-/// language is selected. User content and folder names are never translated.
+/// Uses macOS's preferred language, including the per-app override, unless the user picks a
+/// language in Settings. User content and folder names are never translated.
 enum EditorLanguage {
     static let supported = ["zh-Hans", "zh-Hant", "en", "ja", "ko", "de", "fr", "es", "pt", "it", "fil", "id", "ms", "th", "vi"]
     static let didChangeNotification = Notification.Name("NotesMate.editorLanguageDidChange")
+    /// Each language's own name, shown untranslated so users can always find theirs.
+    static let nativeNames: [String: String] = [
+        "zh-Hans": "简体中文", "zh-Hant": "繁體中文", "en": "English",
+        "ja": "日本語", "ko": "한국어", "de": "Deutsch",
+        "fr": "Français", "es": "Español", "pt": "Português",
+        "it": "Italiano", "fil": "Filipino", "id": "Bahasa Indonesia",
+        "ms": "Bahasa Melayu", "th": "ไทย", "vi": "Tiếng Việt",
+    ]
 
-    #if DEBUG
-    private static let debugOverrideKey = "NotesMate.debug.languageOverride"
-    static var debugOverride: String? {
-        guard let value = UserDefaults.standard.string(forKey: debugOverrideKey), supported.contains(value) else { return nil }
+    static let overrideKey = "NotesMate.languageOverride"
+    static let legacyDebugOverrideKey = "NotesMate.debug.languageOverride"
+    static var defaults: UserDefaults = .standard
+
+    /// The language chosen in Settings, or nil to follow the system.
+    static var override: String? {
+        guard let value = defaults.string(forKey: overrideKey), supported.contains(value) else { return nil }
         return value
     }
 
-    static func setDebugOverride(_ language: String?) {
+    static func setOverride(_ language: String?) {
         let value = language.flatMap { supported.contains($0) ? $0 : nil }
+        guard value != override else { return }
         if let value {
-            UserDefaults.standard.set(value, forKey: debugOverrideKey)
+            defaults.set(value, forKey: overrideKey)
         } else {
-            UserDefaults.standard.removeObject(forKey: debugOverrideKey)
+            defaults.removeObject(forKey: overrideKey)
         }
         NotificationCenter.default.post(name: didChangeNotification, object: nil)
     }
-    #endif
+
+    /// Carries over the language picked in the former Debug-only menu.
+    static func migrateLegacyOverride() {
+        guard let legacy = defaults.string(forKey: legacyDebugOverrideKey) else { return }
+        if defaults.object(forKey: overrideKey) == nil, supported.contains(legacy) {
+            defaults.set(legacy, forKey: overrideKey)
+        }
+        defaults.removeObject(forKey: legacyDebugOverrideKey)
+    }
 
     private static var preferredLanguages: [String] {
-        #if DEBUG
-        if let debugOverride { return [debugOverride] }
-        #endif
+        if let override { return [override] }
         return Locale.preferredLanguages
     }
     static func language(for languages: [String]) -> String {
