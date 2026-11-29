@@ -5,6 +5,7 @@ import ServiceManagement
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem!
     private var panelController: PanelController!
+    private var settingsWindowController: SettingsWindowController?
     private var hotKeys: [EventHotKeyRef] = []
     private var hotKeyHandler: EventHandlerRef?
     private static let newNoteHotKeyID = EventHotKeyID(signature: 0x4E4D4E55, id: 1)
@@ -14,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        EditorLanguage.migrateLegacyOverride()
 
         AppleNotesBackend.destinationStore.prepareForLaunch(hadOpenedEditorBefore: UserDefaults.standard.bool(forKey: Self.didShowFirstLaunchEditorKey))
 
@@ -253,20 +255,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         systemItem.target = self
-        systemItem.state = EditorLanguage.debugOverride == nil ? .on : .off
+        systemItem.state = EditorLanguage.override == nil ? .on : .off
         languageMenu.addItem(systemItem)
         languageMenu.addItem(.separator())
-        for (code, name) in Self.debugLanguageNames {
-            let item = NSMenuItem(title: name, action: #selector(selectDebugLanguage(_:)), keyEquivalent: "")
+        for code in EditorLanguage.supported {
+            let item = NSMenuItem(title: EditorLanguage.nativeNames[code] ?? code, action: #selector(selectDebugLanguage(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = code
-            item.state = EditorLanguage.debugOverride == code ? .on : .off
+            item.state = EditorLanguage.override == code ? .on : .off
             languageMenu.addItem(item)
         }
         languageItem.submenu = languageMenu
         menu.addItem(languageItem)
         menu.addItem(.separator())
         #endif
+
+        let settingsItem = NSMenuItem(
+            title: EditorLanguage.text("Settings…"),
+            action: #selector(openSettings(_:)),
+            keyEquivalent: ","
+        )
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+        menu.addItem(.separator())
 
         let quitItem = NSMenuItem(
             title: EditorLanguage.text("Quit NotesMate"),
@@ -282,19 +293,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     #if DEBUG
-    private static let debugLanguageNames: [(String, String)] = [
-        ("zh-Hans", "简体中文"), ("zh-Hant", "繁體中文"), ("en", "English"),
-        ("ja", "日本語"), ("ko", "한국어"), ("de", "Deutsch"),
-        ("fr", "Français"), ("es", "Español"), ("pt", "Português"),
-        ("it", "Italiano"), ("fil", "Filipino"), ("id", "Bahasa Indonesia"),
-        ("ms", "Bahasa Melayu"), ("th", "ไทย"), ("vi", "Tiếng Việt"),
-    ]
-
     @objc private func selectDebugLanguage(_ sender: NSMenuItem) {
         let language = sender.representedObject as? String
-        DispatchQueue.main.async { EditorLanguage.setDebugOverride(language) }
+        DispatchQueue.main.async { EditorLanguage.setOverride(language) }
     }
     #endif
+
+    @objc func openSettings(_ sender: Any?) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            if self.settingsWindowController == nil {
+                self.settingsWindowController = SettingsWindowController(actions: SettingsActions(
+                    selectBackend: { [weak self] in self?.activateBackend($0) },
+                    chooseVault: { [weak self] in self?.chooseObsidianVault(nil) },
+                    authorizeNotes: { [weak self] in self?.authorizeNotes(nil) },
+                    setLaunchAtLogin: { [weak self] in self?.setLaunchAtLogin($0) }
+                ))
+            }
+            self.settingsWindowController?.show()
+        }
+    }
 
     @objc private func authorizeNotes(_ sender: Any?) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Notes") else {
@@ -322,12 +340,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func selectBackend(_ sender: NSMenuItem) {
         guard let kind = (sender.representedObject as? String).flatMap(BackendKind.init(rawValue:)) else { return }
-        DispatchQueue.main.async { [weak self] in
-            if kind == .obsidian, !ObsidianVault.isConfigured {
-                self?.chooseObsidianVault(nil)
-            } else {
-                BackendRegistry.activate(kind)
-            }
+        DispatchQueue.main.async { [weak self] in self?.activateBackend(kind) }
+    }
+
+    private func activateBackend(_ kind: BackendKind) {
+        if kind == .obsidian, !ObsidianVault.isConfigured {
+            chooseObsidianVault(nil)
+        } else {
+            BackendRegistry.activate(kind)
         }
     }
 
@@ -403,11 +423,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleLaunchAtLogin(_ sender: NSMenuItem) {
+        setLaunchAtLogin(SMAppService.mainApp.status != .enabled)
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
         do {
-            if SMAppService.mainApp.status == .enabled {
-                try SMAppService.mainApp.unregister()
-            } else {
+            if enabled {
                 try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
             }
         } catch {
             NSApp.activate(ignoringOtherApps: true)

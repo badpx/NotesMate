@@ -51,17 +51,53 @@ final class EditorLanguageTests: XCTestCase {
         XCTAssertEqual(EditorLanguage.text("Future untranslated key", languages: ["ja"]), "Future untranslated key")
     }
 
-    #if DEBUG
-    func testDebugLanguageOverrideKeepsExplicitLanguageLookupsIndependent() {
-        let previous = EditorLanguage.debugOverride
-        defer { EditorLanguage.setDebugOverride(previous) }
-        EditorLanguage.setDebugOverride("fr")
+    func testLanguageOverrideAppliesOnlyToImplicitLookups() {
+        let defaults = UserDefaults(suiteName: "EditorLanguageTests.\(UUID().uuidString)")!
+        let previous = EditorLanguage.defaults
+        EditorLanguage.defaults = defaults
+        defer { EditorLanguage.defaults = previous }
+        var notifications = 0
+        let observer = NotificationCenter.default.addObserver(forName: EditorLanguage.didChangeNotification, object: nil, queue: nil) { _ in notifications += 1 }
+        defer { NotificationCenter.default.removeObserver(observer) }
+
+        EditorLanguage.setOverride("fr")
+        XCTAssertEqual(EditorLanguage.override, "fr")
         XCTAssertEqual(EditorLanguage.text("Body"), "Corps")
         XCTAssertEqual(EditorLanguage.text("Body", languages: ["en"]), "Body")
-        EditorLanguage.setDebugOverride("zh-Hans")
+        EditorLanguage.setOverride("fr")
+        EditorLanguage.setOverride("zh-Hans")
         XCTAssertEqual(EditorLanguage.text("Body"), "正文")
+        EditorLanguage.setOverride("xx")
+        XCTAssertNil(EditorLanguage.override)
+        XCTAssertNil(defaults.object(forKey: EditorLanguage.overrideKey))
+        XCTAssertEqual(notifications, 3)
+
+        defaults.set("xx", forKey: EditorLanguage.overrideKey)
+        XCTAssertNil(EditorLanguage.override)
     }
-    #endif
+
+    func testLegacyDebugLanguageIsMigratedOnce() {
+        let defaults = UserDefaults(suiteName: "EditorLanguageTests.\(UUID().uuidString)")!
+        let previous = EditorLanguage.defaults
+        EditorLanguage.defaults = defaults
+        defer { EditorLanguage.defaults = previous }
+
+        defaults.set("ja", forKey: EditorLanguage.legacyDebugOverrideKey)
+        EditorLanguage.migrateLegacyOverride()
+        XCTAssertEqual(EditorLanguage.override, "ja")
+        XCTAssertNil(defaults.object(forKey: EditorLanguage.legacyDebugOverrideKey))
+
+        EditorLanguage.setOverride(nil)
+        defaults.set("ko", forKey: EditorLanguage.legacyDebugOverrideKey)
+        defaults.set("de", forKey: EditorLanguage.overrideKey)
+        EditorLanguage.migrateLegacyOverride()
+        XCTAssertEqual(EditorLanguage.override, "de")
+        XCTAssertNil(defaults.object(forKey: EditorLanguage.legacyDebugOverrideKey))
+    }
+
+    func testEveryLanguageHasANativeName() {
+        XCTAssertEqual(Set(EditorLanguage.nativeNames.keys), Set(EditorLanguage.supported))
+    }
 
     func testAuthorizationNoticeIsTranslatedInAllLanguages() {
         let key = "Allow NotesMate to control Notes in System Settings → Privacy & Security → Automation, then retry."
