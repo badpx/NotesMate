@@ -176,6 +176,47 @@ final class ObsidianBackendTests: XCTestCase {
         XCTAssertTrue(ObsidianVault.checkConfiguredVault().isMissing)
     }
 
+||||||| f1563bf
+    func testInaccessibleSelectedFolderFailsInsteadOfFallingBack() throws {
+        let inbox = vault.appendingPathComponent("Inbox")
+        try FileManager.default.createDirectory(at: inbox.appendingPathComponent("Private"), withIntermediateDirectories: true)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: inbox.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: inbox.path) }
+        let target = SaveDestination(id: "Inbox/Private", name: "Inbox/Private", group: "")
+        store.target = target
+        let result = try backend(vault).prepareSave(.plain("secret"), destination: .init(destination: target, revision: 0)).commit()
+        guard case .failed = result else { return XCTFail("Expected failure, got \(result)") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: vault.appendingPathComponent("secret.md").path))
+        XCTAssertEqual(ObsidianBackend.lookUpFolder("Inbox/Private", in: vault).isInaccessible, true)
+        XCTAssertEqual(ObsidianBackend.lookUpFolder("Gone", in: vault), .missing)
+    }
+
+    func testTitleNeverStartsWithADot() {
+        for text in ["./.env", ". .env", " ..hidden", "/.x"] {
+            let title = ObsidianBackend.title(for: .plain(text), date: Date(timeIntervalSince1970: 0))
+            XCTAssertFalse(title.hasPrefix("."), "\(text) -> \(title)")
+            XCTAssertFalse(title.isEmpty)
+        }
+        XCTAssertEqual(ObsidianBackend.title(for: .plain("./.env"), date: Date()), "env")
+    }
+
+    func testStaleBookmarkRefreshDoesNotOverrideNewVault() throws {
+        let name = "NotesMate.vaultRefresh.\(UUID().uuidString)"
+        let previous = ObsidianVault.defaults
+        ObsidianVault.defaults = UserDefaults(suiteName: name)!
+        defer { ObsidianVault.defaults.removePersistentDomain(forName: name); ObsidianVault.defaults = previous }
+        let other = try outsideDirectory()
+        try ObsidianVault.remember(vault)
+        let original = try XCTUnwrap(ObsidianVault.defaults.data(forKey: ObsidianVault.bookmarkKey))
+        try ObsidianVault.remember(other)
+        ObsidianVault.refreshBookmark(original, with: vault)
+        XCTAssertEqual(ObsidianVault.resolve()?.standardizedFileURL.path, other.standardizedFileURL.path)
+        ObsidianVault.recordLastNote(other.appendingPathComponent("n.md"), in: other)
+        let current = try XCTUnwrap(ObsidianVault.defaults.data(forKey: ObsidianVault.bookmarkKey))
+        ObsidianVault.refreshBookmark(current, with: other)
+        XCTAssertNotNil(ObsidianVault.lastNote(in: other), "Refreshing the same vault keeps its last note")
+    }
+
     func testSaveUsesTheVaultCapturedWhenPrepared() throws {
         let other = try outsideDirectory()
         var current: URL? = vault
@@ -348,4 +389,8 @@ final class ObsidianBackendTests: XCTestCase {
     func testOpenURLEncodesPath() {
         XCTAssertEqual(ObsidianVault.openURL(for: URL(fileURLWithPath: "/a b/c.md"))?.absoluteString, "obsidian://open?path=/a%20b/c.md")
     }
+}
+
+private extension ObsidianBackend.FolderLookup {
+    var isInaccessible: Bool { if case .inaccessible = self { return true } else { return false } }
 }

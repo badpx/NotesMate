@@ -5,11 +5,24 @@ enum ObsidianVault {
     static let bookmarkKey = "NotesMate.obsidian.vaultBookmark"
     static let lastNoteKey = "NotesMate.obsidian.lastNote"
     static var defaults: UserDefaults = .standard
+    /// Serializes bookmark writes, so a background stale-bookmark refresh cannot race a vault switch.
+    private static let bookmarkLock = NSLock()
 
     static func remember(_ url: URL) throws {
         let data = try url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil)
+        bookmarkLock.lock()
+        defer { bookmarkLock.unlock() }
         defaults.set(data, forKey: bookmarkKey)
         defaults.removeObject(forKey: lastNoteKey)
+    }
+
+    /// Replaces a stale bookmark only if it is still the one that was resolved; otherwise the user
+    /// chose another vault meanwhile and that choice wins. The vault is unchanged, so its last note is kept.
+    static func refreshBookmark(_ original: Data, with url: URL) {
+        guard let data = try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil) else { return }
+        bookmarkLock.lock()
+        defer { bookmarkLock.unlock() }
+        if defaults.data(forKey: bookmarkKey) == original { defaults.set(data, forKey: bookmarkKey) }
     }
 
     static func resolve() -> URL? {
@@ -19,7 +32,7 @@ enum ObsidianVault {
                                  relativeTo: nil, bookmarkDataIsStale: &stale) else { return nil }
         if stale, url.startAccessingSecurityScopedResource() {
             defer { url.stopAccessingSecurityScopedResource() }
-            try? remember(url)
+            refreshBookmark(data, with: url)
         }
         return url
     }
@@ -196,7 +209,7 @@ final class ObsidianBackend: NoteBackend {
         try requireReadableRoot()
         // The list is capped, so keep a selection that still exists even when it was not enumerated.
         if let target = destinations.target, !result.contains(where: { $0.id == target.id }),
-           Self.existingFolder(target.id, in: vault) != nil {
+           Self.lookUpFolder(target.id, in: vault) != .missing {
             result.append(SaveDestination(id: target.id, name: target.id, group: vault.lastPathComponent))
         }
         return result.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
@@ -230,10 +243,11 @@ final class ObsidianBackend: NoteBackend {
         let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|#^[]\u{2028}").union(.newlines).union(.controlCharacters)
         var title = (source.map(text) ?? "").components(separatedBy: forbidden).joined(separator: " ")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        while title.hasPrefix(".") { title.removeFirst() }
         if title.count > 60 { title = String(title.prefix(60)) }
         // File names are limited to 255 UTF-8 bytes; leave room for " 12 345.png" style suffixes.
         while title.utf8.count > titleByteLimit { title.removeLast() }
+        // Checked last, after every replacement and trim: a leading dot would make the note a hidden file.
+        while let first = title.first, first == "." || first.isWhitespace { title.removeFirst() }
         title = title.trimmingCharacters(in: .whitespaces)
         if title.isEmpty {
             let formatter = DateFormatter()
@@ -244,13 +258,26 @@ final class ObsidianBackend: NoteBackend {
         return title
     }
 
-    /// A directory inside the vault, after resolving `..` and symlinks.
-    static func existingFolder(_ relative: String, in vault: URL) -> URL? {
+    enum FolderLookup: Equatable {
+        case found(URL)
+        case missing
+        /// The folder may exist but could not be checked, e.g. a parent lost its search permission.
+        case inaccessible(String)
+    }
+
+    /// A directory inside the vault, after resolving `..` and symlinks. Only a folder that really
+    /// does not exist is `.missing`; access errors are reported separately so callers keep the selection.
+    static func lookUpFolder(_ relative: String, in vault: URL) -> FolderLookup {
         let candidate = vault.appendingPathComponent(relative, isDirectory: true)
-        var isDirectory: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory), isDirectory.boolValue,
-              ObsidianVault.isInside(candidate, vault: vault) else { return nil }
-        return candidate
+        var info = stat()
+        guard stat(candidate.path, &info) == 0 else {
+            let code = errno
+            if code == ENOENT || code == ENOTDIR { return .missing }
+            let error = POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
+            return .inaccessible(error.localizedDescription + "\n" + candidate.path)
+        }
+        guard info.st_mode & S_IFMT == S_IFDIR, ObsidianVault.isInside(candidate, vault: vault) else { return .missing }
+        return .found(candidate)
     }
 
     static func uniqueURL(in directory: URL, base: String, ext: String) -> URL {
@@ -304,7 +331,12 @@ final class ObsidianBackend: NoteBackend {
         var folder = vault
         var usedDefault = false
         if let destination {
-            if let candidate = existingFolder(destination.id, in: vault) { folder = candidate } else { usedDefault = true }
+            switch lookUpFolder(destination.id, in: vault) {
+            case .found(let candidate): folder = candidate
+            case .missing: usedDefault = true
+            // Saving to the root instead would clear the draft and the user's folder choice.
+            case .inaccessible(let detail): return .failed(detail)
+            }
         }
         var written: [URL] = []
         do {
