@@ -157,6 +157,25 @@ final class ObsidianBackendTests: XCTestCase {
         ((try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []).filter { $0.hasSuffix(".png") }.count
     }
 
+    func testCheckConfiguredVaultReportsMissingFolder() throws {
+        let name = "NotesMate.vault.tests.\(UUID().uuidString)"
+        let saved = ObsidianVault.defaults
+        ObsidianVault.defaults = UserDefaults(suiteName: name)!
+        defer {
+            ObsidianVault.defaults.removePersistentDomain(forName: name)
+            ObsidianVault.defaults = saved
+        }
+        XCTAssertNil(ObsidianVault.checkConfiguredVault().url)
+        XCTAssertFalse(ObsidianVault.checkConfiguredVault().isMissing)
+        let folder = try outsideDirectory()
+        try ObsidianVault.remember(folder)
+        let present = ObsidianVault.checkConfiguredVault()
+        XCTAssertEqual(present.url?.standardizedFileURL.path, folder.standardizedFileURL.path)
+        XCTAssertFalse(present.isMissing)
+        try FileManager.default.removeItem(at: folder)
+        XCTAssertTrue(ObsidianVault.checkConfiguredVault().isMissing)
+    }
+
     func testInaccessibleSelectedFolderFailsInsteadOfFallingBack() throws {
         let inbox = vault.appendingPathComponent("Inbox")
         try FileManager.default.createDirectory(at: inbox.appendingPathComponent("Private"), withIntermediateDirectories: true)

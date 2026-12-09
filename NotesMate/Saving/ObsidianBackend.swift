@@ -39,6 +39,18 @@ enum ObsidianVault {
 
     static var isConfigured: Bool { defaults.data(forKey: bookmarkKey) != nil }
 
+    /// The configured vault and whether its folder is missing. This touches the file system,
+    /// which can block on slow or network volumes, so call it off the main thread.
+    static func checkConfiguredVault() -> (url: URL?, isMissing: Bool) {
+        guard isConfigured else { return (nil, false) }
+        guard let url = resolve() else { return (nil, true) }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        return (url, !exists)
+    }
+
     /// The most recently saved note per vault, so a save that finishes after a vault switch
     /// cannot replace the new vault's note.
     static func lastNote(in vault: URL) -> URL? {

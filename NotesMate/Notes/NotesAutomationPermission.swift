@@ -5,6 +5,20 @@ enum NotesAutomationPermission {
     private static let needsAuthorizationKey = "NotesMate.notesAutomation.needsAuthorization"
     private static let isAuthorizedKey = "NotesMate.notesAutomation.isAuthorized"
     static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation")!
+    /// Posted (on any thread) after a running Notes app accepted an Apple Event or permission check.
+    static let didVerifyNotification = Notification.Name("NotesMate.notesAutomation.didVerify")
+
+    enum AccessState: Equatable {
+        case authorized
+        /// The cached result says authorized, but Notes isn't running so it can't be confirmed now.
+        case previouslyAuthorized
+        case notAuthorized
+    }
+
+    static func accessState(verified: Bool, defaults: UserDefaults = .standard) -> AccessState {
+        if shouldShowAuthorizationMenu(in: defaults) { return .notAuthorized }
+        return verified ? .authorized : .previouslyAuthorized
+    }
 
     static var needsAuthorization: Bool {
         needsAuthorization(in: .standard)
@@ -36,6 +50,7 @@ enum NotesAutomationPermission {
     static func recordScriptSuccess(defaults: UserDefaults = .standard) {
         defaults.removeObject(forKey: needsAuthorizationKey)
         defaults.set(true, forKey: isAuthorizedKey)
+        NotificationCenter.default.post(name: didVerifyNotification, object: nil)
     }
 
     @discardableResult
@@ -56,8 +71,11 @@ enum NotesAutomationPermission {
 
     /// Reconcile the cached menu state without triggering a permission prompt.
     /// Apple requires the target application to be running for this check.
-    static func refreshIfNotesIsRunning() {
-        guard let notes = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first else { return }
+    /// Returns whether the check ran, i.e. whether the cached state is now confirmed.
+    @discardableResult
+    static func refreshIfNotesIsRunning() -> Bool {
+        guard let notes = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.Notes").first else { return false }
         determine(for: notes, askUserIfNeeded: false)
+        return true
     }
 }
