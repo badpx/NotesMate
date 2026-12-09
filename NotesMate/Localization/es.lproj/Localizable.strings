@@ -154,3 +154,26 @@
 "Retry" = "Reintentar";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\nSe desconoce el resultado del guardado. Revisa Notas antes de reintentarlo para evitar duplicados. Inicio: {0}; destino: {1}.";
+
+// Obsidian
+"Save to Obsidian" = "Guardar en Obsidian";
+"Saving to Obsidian" = "Guardando en Obsidian";
+"Saving to Obsidian…" = "Guardando en Obsidian…";
+"Saved to Obsidian" = "Guardado en Obsidian";
+"Unable to Save to Obsidian" = "No se puede guardar en Obsidian";
+"Loading Obsidian folders…" = "Cargando carpetas de Obsidian…";
+"Obsidian Vault Access Required" = "Se requiere acceso a la bóveda de Obsidian";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nVuelve a elegir tu bóveda de Obsidian en el menú de NotesMate de la barra de menús e inténtalo de nuevo.";
+"Choose your Obsidian vault folder first." = "Primero elige la carpeta de tu bóveda de Obsidian.";
+"\nCould not remove the incomplete file: {0}" = "\nNo se pudo eliminar el archivo incompleto: {0}";
+"Open Obsidian" = "Abrir Obsidian";
+"Save To" = "Guardar en";
+"Apple Notes" = "Notas de Apple";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "Elegir bóveda de Obsidian…";
+"Choose your Obsidian vault folder." = "Elige la carpeta de tu bóveda de Obsidian.";
+"Choose" = "Elegir";
+"Unable to Use This Folder" = "No se puede usar esta carpeta";
+"Unable to Open Obsidian" = "No se puede abrir Obsidian";
+"Obsidian could not be found." = "No se encontró Obsidian.";
+"{0}, Command Return" = "{0}, Comando Retorno";

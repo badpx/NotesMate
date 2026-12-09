@@ -154,3 +154,26 @@
 "Retry" = "ลองอีกครั้ง";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\nไม่ทราบผลการบันทึก โปรดตรวจสอบโน้ตก่อนลองอีกครั้งเพื่อหลีกเลี่ยงรายการซ้ำ เริ่มบันทึก: {0}; ปลายทาง: {1}";
+
+// Obsidian
+"Save to Obsidian" = "บันทึกไปยัง Obsidian";
+"Saving to Obsidian" = "กำลังบันทึกไปยัง Obsidian";
+"Saving to Obsidian…" = "กำลังบันทึกไปยัง Obsidian…";
+"Saved to Obsidian" = "บันทึกไปยัง Obsidian แล้ว";
+"Unable to Save to Obsidian" = "ไม่สามารถบันทึกไปยัง Obsidian";
+"Loading Obsidian folders…" = "กำลังโหลดโฟลเดอร์ Obsidian…";
+"Obsidian Vault Access Required" = "ต้องได้รับสิทธิ์เข้าถึงคลัง Obsidian";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nเลือกคลัง Obsidian ของคุณอีกครั้งจากเมนูของ NotesMate ในแถบเมนู แล้วลองอีกครั้ง";
+"Choose your Obsidian vault folder first." = "โปรดเลือกโฟลเดอร์คลัง Obsidian ของคุณก่อน";
+"\nCould not remove the incomplete file: {0}" = "\nไม่สามารถลบไฟล์ที่ไม่สมบูรณ์: {0}";
+"Open Obsidian" = "เปิด Obsidian";
+"Save To" = "บันทึกไปยัง";
+"Apple Notes" = "โน้ตของ Apple";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "เลือกคลัง Obsidian…";
+"Choose your Obsidian vault folder." = "เลือกโฟลเดอร์คลัง Obsidian ของคุณ";
+"Choose" = "เลือก";
+"Unable to Use This Folder" = "ไม่สามารถใช้โฟลเดอร์นี้";
+"Unable to Open Obsidian" = "ไม่สามารถเปิด Obsidian";
+"Obsidian could not be found." = "ไม่พบ Obsidian";
+"{0}, Command Return" = "{0}, Command Return";

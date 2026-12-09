@@ -154,3 +154,26 @@
 "Retry" = "重試";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\n儲存結果未知。請先檢查備忘錄再重試，以免重複建立。儲存開始時間：{0}；目標：{1}。";
+
+// Obsidian
+"Save to Obsidian" = "存至 Obsidian";
+"Saving to Obsidian" = "正在存至 Obsidian";
+"Saving to Obsidian…" = "正在存至 Obsidian…";
+"Saved to Obsidian" = "已存至 Obsidian";
+"Unable to Save to Obsidian" = "儲存到 Obsidian 失敗";
+"Loading Obsidian folders…" = "正在讀取 Obsidian 目錄…";
+"Obsidian Vault Access Required" = "需要存取 Obsidian 儲存庫";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\n請從 NotesMate 選單列選單重新選擇 Obsidian 儲存庫，然後再試一次。";
+"Choose your Obsidian vault folder first." = "請先選擇 Obsidian 儲存庫資料夾。";
+"\nCould not remove the incomplete file: {0}" = "\n無法刪除未完成的檔案：{0}";
+"Open Obsidian" = "打開 Obsidian";
+"Save To" = "儲存到";
+"Apple Notes" = "備忘錄";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "選擇 Obsidian 儲存庫…";
+"Choose your Obsidian vault folder." = "請選擇 Obsidian 儲存庫資料夾。";
+"Choose" = "選擇";
+"Unable to Use This Folder" = "無法使用此資料夾";
+"Unable to Open Obsidian" = "無法打開 Obsidian";
+"Obsidian could not be found." = "找不到 Obsidian。";
+"{0}, Command Return" = "{0}，Command 加 Return";

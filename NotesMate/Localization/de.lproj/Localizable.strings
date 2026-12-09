@@ -154,3 +154,26 @@
 "Retry" = "Erneut versuchen";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\nDas Speicherergebnis ist unbekannt. Prüfe vor einem erneuten Versuch die Notizen, um Duplikate zu vermeiden. Speicherbeginn: {0}; Ziel: {1}.";
+
+// Obsidian
+"Save to Obsidian" = "In Obsidian sichern";
+"Saving to Obsidian" = "Wird in Obsidian gesichert";
+"Saving to Obsidian…" = "Wird in Obsidian gesichert …";
+"Saved to Obsidian" = "In Obsidian gesichert";
+"Unable to Save to Obsidian" = "Sichern in Obsidian nicht möglich";
+"Loading Obsidian folders…" = "Obsidian-Ordner werden geladen …";
+"Obsidian Vault Access Required" = "Zugriff auf Obsidian-Vault erforderlich";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nWähle deinen Obsidian-Vault im Menüleistenmenü von NotesMate erneut aus und versuche es noch einmal.";
+"Choose your Obsidian vault folder first." = "Wähle zuerst deinen Obsidian-Vault-Ordner aus.";
+"\nCould not remove the incomplete file: {0}" = "\nUnvollständige Datei konnte nicht entfernt werden: {0}";
+"Open Obsidian" = "Obsidian öffnen";
+"Save To" = "Sichern in";
+"Apple Notes" = "Apple Notizen";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "Obsidian-Vault auswählen …";
+"Choose your Obsidian vault folder." = "Wähle deinen Obsidian-Vault-Ordner aus.";
+"Choose" = "Auswählen";
+"Unable to Use This Folder" = "Dieser Ordner kann nicht verwendet werden";
+"Unable to Open Obsidian" = "Obsidian kann nicht geöffnet werden";
+"Obsidian could not be found." = "Obsidian wurde nicht gefunden.";
+"{0}, Command Return" = "{0}, Befehlstaste Return";

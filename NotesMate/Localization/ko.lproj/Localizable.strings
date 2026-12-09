@@ -154,3 +154,26 @@
 "Retry" = "다시 시도";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\n저장 결과를 알 수 없습니다. 중복 생성을 방지하려면 재시도 전에 메모를 확인하세요. 저장 시작: {0}, 대상: {1}.";
+
+// Obsidian
+"Save to Obsidian" = "Obsidian에 저장";
+"Saving to Obsidian" = "Obsidian에 저장 중";
+"Saving to Obsidian…" = "Obsidian에 저장 중…";
+"Saved to Obsidian" = "Obsidian에 저장됨";
+"Unable to Save to Obsidian" = "Obsidian에 저장할 수 없음";
+"Loading Obsidian folders…" = "Obsidian 폴더를 불러오는 중…";
+"Obsidian Vault Access Required" = "Obsidian 보관소 접근 권한 필요";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nNotesMate 메뉴 막대 메뉴에서 Obsidian 보관소를 다시 선택한 후 다시 시도하십시오.";
+"Choose your Obsidian vault folder first." = "먼저 Obsidian 보관소 폴더를 선택하십시오.";
+"\nCould not remove the incomplete file: {0}" = "\n완료되지 않은 파일을 삭제할 수 없음: {0}";
+"Open Obsidian" = "Obsidian 열기";
+"Save To" = "저장 위치";
+"Apple Notes" = "메모";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "Obsidian 보관소 선택…";
+"Choose your Obsidian vault folder." = "Obsidian 보관소 폴더를 선택하십시오.";
+"Choose" = "선택";
+"Unable to Use This Folder" = "이 폴더를 사용할 수 없음";
+"Unable to Open Obsidian" = "Obsidian을 열 수 없음";
+"Obsidian could not be found." = "Obsidian을 찾을 수 없습니다.";
+"{0}, Command Return" = "{0}, Command + Return";

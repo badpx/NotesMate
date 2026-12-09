@@ -196,15 +196,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         newNoteItem.target = self
         menu.addItem(newNoteItem)
 
+        let usesObsidian = BackendRegistry.activeKind == .obsidian
         let openNotesItem = NSMenuItem(
-            title: EditorLanguage.text("Open Notes"),
+            title: EditorLanguage.text(usesObsidian ? "Open Obsidian" : "Open Notes"),
             action: #selector(openNotes(_:)),
             keyEquivalent: "o"
         )
         openNotesItem.keyEquivalentModifierMask = [.control, .command]
         openNotesItem.target = self
         menu.addItem(openNotesItem)
-        if NotesAutomationPermission.shouldShowAuthorizationMenu {
+        if !usesObsidian, NotesAutomationPermission.shouldShowAuthorizationMenu {
             let permissionItem = NSMenuItem(
                 title: EditorLanguage.text("Authorize Access to Notes"),
                 action: #selector(authorizeNotes(_:)),
@@ -213,6 +214,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             permissionItem.target = self
             menu.addItem(permissionItem)
         }
+        menu.addItem(.separator())
+
+        let backendItem = NSMenuItem(title: EditorLanguage.text("Save To"), action: nil, keyEquivalent: "")
+        let backendMenu = NSMenu()
+        for (kind, title) in [(BackendKind.appleNotes, "Apple Notes"), (.obsidian, "Obsidian")] {
+            let item = NSMenuItem(title: EditorLanguage.text(title), action: #selector(selectBackend(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = kind.rawValue
+            item.state = BackendRegistry.activeKind == kind ? .on : .off
+            backendMenu.addItem(item)
+        }
+        backendMenu.addItem(.separator())
+        let vaultItem = NSMenuItem(title: EditorLanguage.text("Choose Obsidian Vault…"),
+                                   action: #selector(chooseObsidianVault(_:)), keyEquivalent: "")
+        vaultItem.target = self
+        backendMenu.addItem(vaultItem)
+        backendItem.submenu = backendMenu
+        menu.addItem(backendItem)
         menu.addItem(.separator())
 
         let launchItem = NSMenuItem(
@@ -301,7 +320,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc private func selectBackend(_ sender: NSMenuItem) {
+        guard let kind = (sender.representedObject as? String).flatMap(BackendKind.init(rawValue:)) else { return }
+        DispatchQueue.main.async { [weak self] in
+            if kind == .obsidian, !ObsidianVault.isConfigured {
+                self?.chooseObsidianVault(nil)
+            } else {
+                BackendRegistry.activate(kind)
+            }
+        }
+    }
+
+    @objc private func chooseObsidianVault(_ sender: Any?) {
+        DispatchQueue.main.async { [weak self] in
+            NSApp.activate(ignoringOtherApps: true)
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.canCreateDirectories = true
+            panel.message = EditorLanguage.text("Choose your Obsidian vault folder.")
+            panel.prompt = EditorLanguage.text("Choose")
+            guard panel.runModal() == .OK, let url = panel.url else { return }
+            do {
+                try ObsidianVault.remember(url)
+            } catch {
+                self?.showAlert(title: EditorLanguage.text("Unable to Use This Folder"), message: error.localizedDescription)
+                return
+            }
+            let store = ObsidianBackend.destinationStore
+            store.target = nil
+            store.recordSuccessfulSave()
+            if BackendRegistry.activeKind == .obsidian {
+                NotificationCenter.default.post(name: BackendRegistry.didChangeNotification, object: nil)
+            } else {
+                BackendRegistry.activate(.obsidian)
+            }
+        }
+    }
+
+    private func openObsidian() {
+        let target = ObsidianVault.openTarget() ?? URL(string: "obsidian://open")!
+        guard NSWorkspace.shared.urlForApplication(toOpen: target) != nil else {
+            showAlert(title: EditorLanguage.text("Unable to Open Obsidian"), message: EditorLanguage.text("Obsidian could not be found."))
+            return
+        }
+        NSWorkspace.shared.open(target)
+    }
+
+    private func showAlert(title: String, message: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = message
+        alert.alertStyle = .warning
+        alert.addButton(withTitle: EditorLanguage.text("OK"))
+        alert.runModal()
+    }
+
     @objc private func openNotes(_ sender: Any?) {
+        if BackendRegistry.activeKind == .obsidian { openObsidian(); return }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Notes") else {
             showOpenNotesError(EditorLanguage.text("Apple Notes could not be found."))
             return

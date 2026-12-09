@@ -154,3 +154,26 @@
 "Retry" = "Retry";
 
 "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}." = "\nThe save result is unknown. Check Notes before retrying to avoid duplicates. Save started at {0}; destination: {1}.";
+
+// Obsidian
+"Save to Obsidian" = "Save to Obsidian";
+"Saving to Obsidian" = "Saving to Obsidian";
+"Saving to Obsidian…" = "Saving to Obsidian…";
+"Saved to Obsidian" = "Saved to Obsidian";
+"Unable to Save to Obsidian" = "Unable to Save to Obsidian";
+"Loading Obsidian folders…" = "Loading Obsidian folders…";
+"Obsidian Vault Access Required" = "Obsidian Vault Access Required";
+"\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again." = "\n\nChoose your Obsidian vault again from the NotesMate menu bar menu, then try again.";
+"Choose your Obsidian vault folder first." = "Choose your Obsidian vault folder first.";
+"\nCould not remove the incomplete file: {0}" = "\nCould not remove the incomplete file: {0}";
+"Open Obsidian" = "Open Obsidian";
+"Save To" = "Save To";
+"Apple Notes" = "Apple Notes";
+"Obsidian" = "Obsidian";
+"Choose Obsidian Vault…" = "Choose Obsidian Vault…";
+"Choose your Obsidian vault folder." = "Choose your Obsidian vault folder.";
+"Choose" = "Choose";
+"Unable to Use This Folder" = "Unable to Use This Folder";
+"Unable to Open Obsidian" = "Unable to Open Obsidian";
+"Obsidian could not be found." = "Obsidian could not be found.";
+"{0}, Command Return" = "{0}, Command Return";

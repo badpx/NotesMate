@@ -64,12 +64,15 @@ struct DestinationRefreshState {
         let selection: DestinationSelection
     }
     let store: DestinationStore
+    /// Shared so a request from a replaced state (backend or vault switch) can never look current.
+    private static var lastGeneration: UInt64 = 0
     private var generation: UInt64 = 0
 
     init(store: DestinationStore) { self.store = store }
 
     mutating func begin() -> Request {
-        generation &+= 1
+        Self.lastGeneration &+= 1
+        generation = Self.lastGeneration
         return Request(generation: generation, selection: store.selection)
     }
 

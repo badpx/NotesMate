@@ -18,6 +18,7 @@ A lightweight macOS menu bar app for quickly jotting down notes and saving them 
 - **图片附件**：可直接粘贴、拖入图片，或点击底部“添加图片”按钮选择本地图片（支持多选），插入当前光标位置；保存时保留图文顺序
 - **一键保存**：保存成功后自动清空录入窗口，保留首段格式，标题由系统备忘录派生
 - **指定保存目录**：工具栏的目录菜单列出备忘录各账户下的文件夹，可切换保存目标；所选文件夹被删除时自动回退到默认文件夹
+- **保存到 Obsidian**：在菜单栏图标右键菜单「保存到」中切换为 Obsidian 并选择 vault 文件夹，笔记写成 Markdown 文件（图片按 vault 的附件位置设置存放），目录菜单列出 vault 内的子文件夹；此时 ⌃⌘O 在 Obsidian 中打开刚保存的笔记
 - **草稿恢复**：文字、空段落格式和原始图片自动保存，重启后恢复未保存的草稿
 - **置顶模式**：置顶后浮窗不随点击外部收起，方便对照其他窗口整理内容
 - **窗口位置记忆**：拖动标题栏可移动浮窗，后续呼起及重启后恢复该位置；显示器变化时自动调整到可见区域
@@ -45,6 +46,7 @@ open build/Build/Products/Debug/NotesMate.app
 
 - SwiftUI + AppKit：`NSStatusItem` + `NSPanel` 浮窗承载 SwiftUI 界面；编辑器使用语义文档模型、统一编辑命令和原生 `NSTextView` / TextKit 投影
 - 写入备忘录：通过 AppleScript（`make new note` / `make new attachment`）实现，正文直接从模型导出为规范白名单 HTML，图片按顺序追加为附件；保存目标默认为默认文件夹，可经 AppleScript 枚举账户目录后改存指定文件夹，选择持久化在 UserDefaults
+- 写入 Obsidian：直接写入用户选择的 vault 文件夹（security-scoped bookmark 跨重启保持访问，需 `com.apple.security.files.user-selected.read-write` 与 `com.apple.security.files.bookmarks.app-scope`）；读取 `.obsidian/app.json` 的 `attachmentFolderPath` 决定图片位置；新文件用 `withoutOverwriting` 写入，不覆盖已有文件，失败时删除本次已写入的文件
 - 草稿：应用支持目录下的 `NotesMate/draft-v1.json` 原子保存模型、输入格式和图片；恢复校验失败时保留损坏源，后续写入前先备份
 - 沙盒：开启 App Sandbox，通过 `com.apple.security.temporary-exception.apple-events` 获得控制备忘录的权限
 - 应用图标：使用 `NotesMate/Resources/AppIcon.icon`，可直接用 Xcode 附带的 Icon Composer 打开。黄色背景由 Composer 定义，`Assets/note.svg` 是文字与笔形镂空的便笺矢量层；外轮廓由系统生成，不在素材里预先添加圆角底板或透明边距。

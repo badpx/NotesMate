@@ -14,6 +14,8 @@ final class NoteEditorModel: ObservableObject {
     private(set) var recoveryMessage: String?
     @Published private(set) var isSaving = false
     @Published private(set) var lastSaveError: SaveResult?
+    /// The backend `lastSaveError` came from, which may no longer be the active one.
+    private(set) var lastSaveBackend: NoteBackend?
     /// The backend future saves go to; an in-flight save keeps the backend it started with.
     var backend: NoteBackend
     private var quitCompletions: [(Bool) -> Void] = []
@@ -117,6 +119,7 @@ final class NoteEditorModel: ObservableObject {
         if case .successUsingDefaultFolder = result, case .success(let plan) = plan {
             backend.destinations.invalidate(plan.destination)
         }
+        lastSaveBackend = result.succeeded ? nil : backend
         lastSaveError = result.succeeded ? nil : result
         if result.succeeded, !bridge.isComposing,
            bridge.document.revision == revision, bridge.inputGeneration == inputGeneration { clear() }
