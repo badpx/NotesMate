@@ -207,6 +207,27 @@ final class NotesSaverTests: XCTestCase {
         XCTAssertFalse(NotesAutomationPermission.shouldShowAuthorizationMenu(in: defaults))
     }
 
+    func testAccessStateMarksUnverifiedAuthorizationAsPrevious() {
+        let name = "NotesMate.automation.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        XCTAssertEqual(NotesAutomationPermission.accessState(verified: true, defaults: defaults), .notAuthorized)
+        NotesAutomationPermission.recordScriptSuccess(defaults: defaults)
+        XCTAssertEqual(NotesAutomationPermission.accessState(verified: true, defaults: defaults), .authorized)
+        XCTAssertEqual(NotesAutomationPermission.accessState(verified: false, defaults: defaults), .previouslyAuthorized)
+        NotesAutomationPermission.recordScriptError(-1743, defaults: defaults)
+        XCTAssertEqual(NotesAutomationPermission.accessState(verified: false, defaults: defaults), .notAuthorized)
+    }
+
+    func testScriptSuccessPostsVerification() {
+        let name = "NotesMate.automation.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        expectation(forNotification: NotesAutomationPermission.didVerifyNotification, object: nil)
+        NotesAutomationPermission.recordScriptSuccess(defaults: defaults)
+        waitForExpectations(timeout: 1)
+    }
+
     func testFolderSelectorWaitsForSuccessfulSaveOnNewInstall() {
         let name = "NotesMate.folderSelector.tests.\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!

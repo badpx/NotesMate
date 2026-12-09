@@ -192,3 +192,8 @@
 "Not Authorized" = "未授權";
 "Choose the save folder from the editor toolbar." = "儲存到哪個檔案夾，請在編輯器工具列中選擇。";
 "Version {0} ({1})" = "版本 {0}（{1}）";
+"Waiting for approval in System Settings." = "正在等待在系統設定中核准。";
+"Open Login Items Settings…" = "打開登入項目設定…";
+"Previously Authorized" = "之前已授權";
+"Notes isn't running, so access can't be checked right now." = "備忘錄未執行，暫時無法確認授權狀態。";
+"Check Again" = "重新檢查";

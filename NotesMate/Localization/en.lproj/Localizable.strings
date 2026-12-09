@@ -192,3 +192,8 @@
 "Not Authorized" = "Not Authorized";
 "Choose the save folder from the editor toolbar." = "Choose the save folder from the editor toolbar.";
 "Version {0} ({1})" = "Version {0} ({1})";
+"Waiting for approval in System Settings." = "Waiting for approval in System Settings.";
+"Open Login Items Settings…" = "Open Login Items Settings…";
+"Previously Authorized" = "Previously Authorized";
+"Notes isn't running, so access can't be checked right now." = "Notes isn't running, so access can't be checked right now.";
+"Check Again" = "Check Again";

@@ -192,3 +192,8 @@
 "Not Authorized" = "Non autorizzato";
 "Choose the save folder from the editor toolbar." = "La cartella di destinazione si sceglie nella barra strumenti dell’editor.";
 "Version {0} ({1})" = "Versione {0} ({1})";
+"Waiting for approval in System Settings." = "In attesa di approvazione in Impostazioni di Sistema.";
+"Open Login Items Settings…" = "Apri impostazioni Elementi login…";
+"Previously Authorized" = "Autorizzato in precedenza";
+"Notes isn't running, so access can't be checked right now." = "Note non è aperto, quindi al momento non è possibile verificare l’accesso.";
+"Check Again" = "Verifica di nuovo";

@@ -192,3 +192,8 @@
 "Not Authorized" = "未許可";
 "Choose the save folder from the editor toolbar." = "保存先フォルダはエディタのツールバーで選択します。";
 "Version {0} ({1})" = "バージョン {0}（{1}）";
+"Waiting for approval in System Settings." = "システム設定での承認を待っています。";
+"Open Login Items Settings…" = "ログイン項目設定を開く…";
+"Previously Authorized" = "以前に許可済み";
+"Notes isn't running, so access can't be checked right now." = "メモが起動していないため、現在はアクセス状況を確認できません。";
+"Check Again" = "再確認";

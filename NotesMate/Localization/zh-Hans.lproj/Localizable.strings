@@ -192,3 +192,8 @@
 "Not Authorized" = "未授权";
 "Choose the save folder from the editor toolbar." = "保存到哪个文件夹，请在编辑器工具栏中选择。";
 "Version {0} ({1})" = "版本 {0}（{1}）";
+"Waiting for approval in System Settings." = "正在等待在系统设置中批准。";
+"Open Login Items Settings…" = "打开登录项设置…";
+"Previously Authorized" = "之前已授权";
+"Notes isn't running, so access can't be checked right now." = "备忘录未运行，暂时无法确认授权状态。";
+"Check Again" = "重新检查";

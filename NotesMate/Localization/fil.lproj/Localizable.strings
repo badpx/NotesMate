@@ -192,3 +192,8 @@
 "Not Authorized" = "Hindi pinayagan";
 "Choose the save folder from the editor toolbar." = "Piliin ang folder na pagse-save-an sa toolbar ng editor.";
 "Version {0} ({1})" = "Bersyon {0} ({1})";
+"Waiting for approval in System Settings." = "Naghihintay ng pag-apruba sa System Settings.";
+"Open Login Items Settings…" = "Buksan ang Login Items Settings…";
+"Previously Authorized" = "Dating Pinahintulutan";
+"Notes isn't running, so access can't be checked right now." = "Hindi tumatakbo ang Notes, kaya hindi masuri ang access ngayon.";
+"Check Again" = "Suriin Muli";

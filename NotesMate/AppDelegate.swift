@@ -242,7 +242,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             keyEquivalent: ""
         )
         launchItem.target = self
-        launchItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+        switch SMAppService.mainApp.status {
+        case .enabled: launchItem.state = .on
+        case .requiresApproval: launchItem.state = .mixed
+        default: launchItem.state = .off
+        }
         menu.addItem(launchItem)
 
         #if DEBUG
@@ -423,11 +427,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func toggleLaunchAtLogin(_ sender: NSMenuItem) {
-        setLaunchAtLogin(SMAppService.mainApp.status != .enabled)
+        setLaunchAtLogin(!isLaunchAtLoginRegistered)
+    }
+
+    /// A registration waiting for approval in System Settings counts as on, so turning it off withdraws it.
+    private var isLaunchAtLoginRegistered: Bool {
+        let status = SMAppService.mainApp.status
+        return status == .enabled || status == .requiresApproval
     }
 
     private func setLaunchAtLogin(_ enabled: Bool) {
-        guard enabled != (SMAppService.mainApp.status == .enabled) else { return }
+        guard enabled != isLaunchAtLoginRegistered else { return }
         do {
             if enabled {
                 try SMAppService.mainApp.register()

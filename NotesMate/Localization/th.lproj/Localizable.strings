@@ -192,3 +192,8 @@
 "Not Authorized" = "ยังไม่ได้อนุญาต";
 "Choose the save folder from the editor toolbar." = "เลือกโฟลเดอร์ที่จะบันทึกได้จากแถบเครื่องมือของตัวแก้ไข";
 "Version {0} ({1})" = "เวอร์ชัน {0} ({1})";
+"Waiting for approval in System Settings." = "กำลังรอการอนุมัติในการตั้งค่าระบบ";
+"Open Login Items Settings…" = "เปิดการตั้งค่ารายการเข้าสู่ระบบ…";
+"Previously Authorized" = "เคยอนุญาตแล้ว";
+"Notes isn't running, so access can't be checked right now." = "โน้ตไม่ได้เปิดอยู่ จึงยังตรวจสอบสิทธิ์การเข้าถึงไม่ได้ในตอนนี้";
+"Check Again" = "ตรวจสอบอีกครั้ง";

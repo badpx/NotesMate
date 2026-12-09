@@ -11,51 +11,73 @@ struct SettingsActions {
 }
 
 final class SettingsModel: ObservableObject {
-    @Published private(set) var launchAtLogin = false
+    @Published private(set) var loginItemStatus = SMAppService.Status.notRegistered
     @Published private(set) var language: String?
     @Published private(set) var backend = BackendKind.appleNotes
     @Published private(set) var vault: URL?
     @Published private(set) var isVaultMissing = false
-    @Published private(set) var isNotesAuthorized = false
+    @Published private(set) var notesAccess = NotesAutomationPermission.AccessState.notAuthorized
     let actions: SettingsActions
+    /// System state is only checked while the window is open, so a closed settings window
+    /// never makes app activation wait on the file system or Apple Events.
+    var isVisible = false {
+        didSet { if isVisible, !oldValue { refresh() } }
+    }
+    private var isNotesVerified = false
+    private var vaultCheck = 0
     private var observers: [NSObjectProtocol] = []
+
+    var isLaunchAtLoginOn: Bool { loginItemStatus == .enabled || loginItemStatus == .requiresApproval }
 
     init(actions: SettingsActions) {
         self.actions = actions
         let center = NotificationCenter.default
         for name in [EditorLanguage.didChangeNotification, BackendRegistry.didChangeNotification, NSApplication.didBecomeActiveNotification] {
-            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.refresh() })
+            observers.append(center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                if self?.isVisible == true { self?.refresh() }
+            })
         }
-        // Notes permission is re-checked in the background whenever the app becomes active.
-        observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            self?.refreshNotesAuthorization()
+        observers.append(center.addObserver(forName: NotesAutomationPermission.didVerifyNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.isNotesVerified = true
+            self?.updateNotesAccess()
         })
-        refresh()
+        // Save errors record a lost permission in UserDefaults.
+        observers.append(center.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            if self?.isVisible == true { self?.updateNotesAccess() }
+        })
     }
 
     deinit { observers.forEach(NotificationCenter.default.removeObserver) }
 
     func refresh() {
-        objectWillChange.send()
-        launchAtLogin = SMAppService.mainApp.status == .enabled
+        loginItemStatus = SMAppService.mainApp.status
         language = EditorLanguage.override
         backend = BackendRegistry.activeKind
-        if ObsidianVault.isConfigured, let url = ObsidianVault.resolve() {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            var isDirectory: ObjCBool = false
-            vault = url
-            isVaultMissing = !FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) || !isDirectory.boolValue
-        } else {
-            vault = nil
-            isVaultMissing = ObsidianVault.isConfigured
+        updateNotesAccess()
+        guard isVisible else { return }
+        vaultCheck += 1
+        let check = vaultCheck
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let result = ObsidianVault.checkConfiguredVault()
+            DispatchQueue.main.async {
+                guard let self, check == self.vaultCheck else { return }
+                self.vault = result.url
+                self.isVaultMissing = result.isMissing
+            }
         }
-        refreshNotesAuthorization()
+        DispatchQueue.global(qos: .utility).async { [weak self] in
+            let verified = NotesAutomationPermission.refreshIfNotesIsRunning()
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.isNotesVerified = verified
+                self.updateNotesAccess()
+            }
+        }
     }
 
-    private func refreshNotesAuthorization() {
-        let authorized = !NotesAutomationPermission.shouldShowAuthorizationMenu
-        if authorized != isNotesAuthorized { isNotesAuthorized = authorized }
+    private func updateNotesAccess() {
+        let access = NotesAutomationPermission.accessState(verified: isNotesVerified)
+        if access != notesAccess { notesAccess = access }
     }
 
     func setLaunchAtLogin(_ enabled: Bool) {
@@ -72,6 +94,10 @@ final class SettingsModel: ObservableObject {
         actions.selectBackend(kind)
         // A cancelled vault picker leaves the backend unchanged; redraw the old choice.
         refresh()
+    }
+
+    func openLoginItemsSettings() {
+        SMAppService.openSystemSettingsLoginItems()
     }
 
     func showVaultInFinder() {
@@ -105,9 +131,17 @@ private struct GeneralSettingsView: View {
     var body: some View {
         Form {
             Toggle(EditorLanguage.text("Launch at Login"), isOn: Binding(
-                get: { model.launchAtLogin },
+                get: { model.isLaunchAtLoginOn },
                 set: { model.setLaunchAtLogin($0) }
             ))
+            if model.loginItemStatus == .requiresApproval {
+                Label(EditorLanguage.text("Waiting for approval in System Settings."), systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange)
+                HStack {
+                    Spacer()
+                    Button(EditorLanguage.text("Open Login Items Settings…")) { model.openLoginItemsSettings() }
+                }
+            }
             Picker(EditorLanguage.text("Language"), selection: Binding(
                 get: { model.language ?? "" },
                 set: { model.setLanguage($0.isEmpty ? nil : $0) }
@@ -165,17 +199,27 @@ private struct SaveSettingsView: View {
 
             Section(EditorLanguage.text("Apple Notes")) {
                 LabeledContent(EditorLanguage.text("Access to Notes")) {
-                    if model.isNotesAuthorized {
+                    switch model.notesAccess {
+                    case .authorized:
                         Label(EditorLanguage.text("Authorized"), systemImage: "checkmark.circle.fill")
                             .foregroundStyle(.green)
-                    } else {
+                    case .previouslyAuthorized:
+                        Text(EditorLanguage.text("Previously Authorized")).foregroundStyle(.secondary)
+                    case .notAuthorized:
                         Text(EditorLanguage.text("Not Authorized")).foregroundStyle(.secondary)
                     }
                 }
-                if !model.isNotesAuthorized {
+                if model.notesAccess == .previouslyAuthorized {
+                    Text(EditorLanguage.text("Notes isn't running, so access can't be checked right now."))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                if model.notesAccess != .authorized {
                     HStack {
                         Spacer()
-                        Button(EditorLanguage.text("Authorize Access to Notes")) { model.actions.authorizeNotes() }
+                        Button(EditorLanguage.text(model.notesAccess == .previouslyAuthorized ? "Check Again" : "Authorize Access to Notes")) {
+                            model.actions.authorizeNotes()
+                        }
                     }
                 }
             }
@@ -228,7 +272,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     deinit { languageObserver.map(NotificationCenter.default.removeObserver) }
 
     func show() {
-        model.refresh()
+        model.isVisible = true
         NSApp.activate(ignoringOtherApps: true)
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
@@ -236,5 +280,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     func windowDidBecomeKey(_ notification: Notification) {
         model.refresh()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        model.isVisible = false
     }
 }

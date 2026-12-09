@@ -192,3 +192,8 @@
 "Not Authorized" = "Belum diizinkan";
 "Choose the save folder from the editor toolbar." = "Folder tujuan dipilih di bar alat editor.";
 "Version {0} ({1})" = "Versi {0} ({1})";
+"Waiting for approval in System Settings." = "Menunggu persetujuan di Pengaturan Sistem.";
+"Open Login Items Settings…" = "Buka Pengaturan Item Login…";
+"Previously Authorized" = "Sebelumnya Diizinkan";
+"Notes isn't running, so access can't be checked right now." = "Catatan tidak berjalan, jadi akses tidak dapat diperiksa sekarang.";
+"Check Again" = "Periksa Lagi";
