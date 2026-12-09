@@ -176,7 +176,6 @@ final class ObsidianBackendTests: XCTestCase {
         XCTAssertTrue(ObsidianVault.checkConfiguredVault().isMissing)
     }
 
-||||||| f1563bf
     func testInaccessibleSelectedFolderFailsInsteadOfFallingBack() throws {
         let inbox = vault.appendingPathComponent("Inbox")
         try FileManager.default.createDirectory(at: inbox.appendingPathComponent("Private"), withIntermediateDirectories: true)
